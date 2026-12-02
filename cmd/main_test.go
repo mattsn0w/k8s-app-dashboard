@@ -5,6 +5,8 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -407,6 +409,153 @@ func TestUpsertUserSettings_Update(t *testing.T) {
 	}
 	if !strings.HasPrefix(calls[1], "PUT ") {
 		t.Errorf("second call = %q, want PUT", calls[1])
+	}
+}
+
+// ---------- handleTokens (token prefix contract) ----------
+//
+// GET must return BARE env-var-style names (the same shape PUT accepts).
+// Historically GET echoed the storage keys (token.X) back, so the edit form
+// pre-filled invalid names and every save failed client-side validation;
+// a user who saved anyway created doubled keys (token.token.X). These tests
+// pin the fixed contract and the legacy-key healing.
+
+func TestHandleTokens_GET_StripsPrefixAndHealsDoubles(t *testing.T) {
+	b64 := func(s string) string { return base64.StdEncoding.EncodeToString([]byte(s)) }
+	c, server := newTestK8sClient(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "GET" {
+			t.Errorf("method = %s, want GET", r.Method)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"data":{`+
+			`"token.GITHUB_TOKEN":"`+b64("gh-secret")+`",`+
+			`"token.token.ARTIFACTORY_PAT":"`+b64("art-secret")+`",`+
+			`"theme":"`+b64("frappe")+`"}}`)
+	}))
+	defer server.Close()
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest("GET", "/api/tokens", nil)
+	c.handleTokens(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", rec.Code)
+	}
+	var got map[string]string
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("bad JSON: %v", err)
+	}
+	if got["GITHUB_TOKEN"] != "gh-secret" {
+		t.Errorf("GITHUB_TOKEN = %q, want gh-secret (prefix must be stripped)", got["GITHUB_TOKEN"])
+	}
+	if got["ARTIFACTORY_PAT"] != "art-secret" {
+		t.Errorf("ARTIFACTORY_PAT = %q, want art-secret (doubled prefix must heal)", got["ARTIFACTORY_PAT"])
+	}
+	for k := range got {
+		if strings.HasPrefix(k, "token.") {
+			t.Errorf("key %q still carries the storage prefix", k)
+		}
+		if k == "theme" {
+			t.Errorf("non-token key %q leaked into token list", k)
+		}
+	}
+}
+
+func TestHandleTokens_PUT_RejectsInvalidNames(t *testing.T) {
+	c, server := newTestK8sClient(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("no cluster call expected when validation rejects the body, got %s %s", r.Method, r.URL.Path)
+	}))
+	defer server.Close()
+
+	for _, bad := range []string{"github token", "9LIVES", "a.dash", ""} {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest("PUT", "/api/tokens",
+			strings.NewReader(`{"`+bad+`":"v"}`))
+		c.handleTokens(rec, req)
+		if rec.Code != http.StatusBadRequest {
+			t.Errorf("name %q: status = %d, want 400", bad, rec.Code)
+		}
+	}
+}
+
+// TestHandleTokens_PUT_RejectsWhitespaceValues pins the value rule: a token
+// value with embedded whitespace (a bad paste) is rejected, while ordinary
+// base64/PAT characters pass validation.
+func TestHandleTokens_PUT_RejectsWhitespaceValues(t *testing.T) {
+	var calls int
+	c, server := newTestK8sClient(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		w.WriteHeader(201)
+	}))
+	defer server.Close()
+
+	for _, body := range []string{
+		`{"GITHUB_TOKEN":"abc def"}`,
+		`{"GITHUB_TOKEN":"abc\tdef"}`,
+		`{"GITHUB_TOKEN":"abc\ndef"}`,
+	} {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest("PUT", "/api/tokens", strings.NewReader(body))
+		c.handleTokens(rec, req)
+		if rec.Code != http.StatusBadRequest {
+			t.Errorf("body %s: status = %d, want 400", body, rec.Code)
+		}
+	}
+	if calls != 0 {
+		t.Errorf("rejected bodies must not reach the cluster (%d calls)", calls)
+	}
+}
+
+func TestHandleTokens_PUT_RoundTripAndLegacyCleanup(t *testing.T) {
+	b64 := func(s string) string { return base64.StdEncoding.EncodeToString([]byte(s)) }
+	var postBody string
+	c, server := newTestK8sClient(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case "GET": // existing settings incl. legacy doubled key
+			fmt.Fprint(w, `{"data":{`+
+				`"token.token.ARTIFACTORY_PAT":"`+b64("old")+`",`+
+				`"theme":"`+b64("latte")+`"}}`)
+		case "POST": // upsert create
+			buf := new(bytes.Buffer)
+			io.Copy(buf, r.Body)
+			postBody = buf.String()
+			w.WriteHeader(201)
+		default:
+			t.Errorf("unexpected %s", r.Method)
+		}
+	}))
+	defer server.Close()
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest("PUT", "/api/tokens", strings.NewReader(`{"GITHUB_TOKEN":"gh"}`))
+	c.handleTokens(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200 (body %s)", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(postBody, "token.GITHUB_TOKEN") {
+		t.Errorf("stored body missing token.GITHUB_TOKEN: %s", postBody)
+	}
+	if strings.Contains(postBody, "token.token.") {
+		t.Errorf("legacy doubled key survived the save: %s", postBody)
+	}
+	if !strings.Contains(postBody, "latte") {
+		t.Errorf("non-token keys must be preserved, got: %s", postBody)
+	}
+}
+
+func TestIsValidTokenKey(t *testing.T) {
+	ok := []string{"GITHUB_TOKEN", "github_token", "_PRIVATE", "A0", "ArtifactoryPat"}
+	bad := []string{"", " 9LIVES", "github token", "a.dash", "a-dash", "9LIVES", "tok;en"}
+	for _, k := range ok {
+		if !isValidTokenKey(k) {
+			t.Errorf("isValidTokenKey(%q) = false, want true", k)
+		}
+	}
+	for _, k := range bad {
+		if isValidTokenKey(k) {
+			t.Errorf("isValidTokenKey(%q) = true, want false", k)
+		}
 	}
 }
 

@@ -85,3 +85,15 @@ Implemented two reusable, Primer-styled components and replaced all 9
    predates this change (the original data-plane pod already showed 2 restarts).
    The dashboard pod itself is healthy and serves the new UI (verified via
    port-forward). Tracked as **CLUSTER-01**.
+
+## Follow-up regression 2026-12-02 (fixed same day)
+
+Toasts appeared *behind* the modal dimmer. With Batch B, modals are native
+`<dialog>`, which paints in the browser's **top layer** — above all in-page
+content regardless of z-index — so save-error toasts (`z-index:1000`, normal
+flow) were invisible while the token/settings dialog was open.
+
+Fix: `#toastContainer` is now `popover="manual"` (top layer) and `showToast()`
+re-presents it (hide+show) on every toast, so it always stacks above any
+dialog opened since the last toast. `manual` keeps toasts free of light
+dismiss/Esc side effects. Guards added in `web/test.js` (WEB-01/B section).

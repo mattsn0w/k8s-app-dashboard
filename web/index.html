@@ -19,9 +19,13 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans",Helveti
 .app-header h1{font-size:1.1rem;font-weight:600;color:var(--fgColor-accent);letter-spacing:.02em;display:flex;align-items:center;gap:.5rem}
 .app-header h1 .subtitle{color:var(--fgColor-muted);font-weight:400;font-size:.9rem}
 .header-right{display:flex;align-items:center;gap:.5rem}
-.user-menu-wrap{position:relative}
-.user-menu{display:none;position:absolute;top:calc(100% + 4px);right:0;background:var(--bgColor-overlay);border:1px solid var(--borderColor-default);border-radius:6px;box-shadow:var(--shadow-lg);min-width:200px;z-index:300;overflow:hidden}
-.user-menu.open{display:block}
+/* WEB-01/B: user menu is a popover (top layer). Anchor-positioned below the
+   trigger with flip fallbacks; the popover attribute supplies light dismiss,
+   Esc-to-close and focus restoration natively (no z-index, no click listener). */
+.user-menu{background:var(--bgColor-overlay);border:1px solid var(--borderColor-default);border-radius:6px;box-shadow:var(--shadow-lg);min-width:200px;padding:4px 0;margin:0;inset:auto}
+@supports (position-area:block-end){
+  .user-menu{position-area:block-end span-inline-end;position-try-fallbacks:flip-block,flip-block flip-inline}
+}
 .user-menu-item{display:flex;align-items:center;gap:.5rem;width:100%;padding:.5rem 1rem;background:transparent;border:none;color:var(--fgColor-default);font-size:.8rem;font-family:inherit;cursor:pointer;text-align:left;transition:background .1s}
 .user-menu-item:hover{background:var(--bgColor-muted)}
 .user-menu-item .octicon{color:var(--fgColor-muted)}
@@ -86,16 +90,21 @@ tr:hover td{background:var(--bgColor-attentive)}
 .status-badge.failed{background:color-mix(in srgb,var(--status-bad) 20%,transparent);color:var(--status-bad);border:1px solid var(--status-bad)}
 /* Job status dot (used inline in the name cell next to the job name). */
 .job-dot{display:inline-block;width:10px;height:10px;border-radius:50%;flex:none}
-.modal-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:200;align-items:center;justify-content:center;backdrop-filter:blur(2px)}
-.modal-overlay.open{display:flex}
-.modal{background:var(--bgColor-overlay);border:1px solid var(--borderColor-default);border-radius:6px;width:90%;max-width:800px;max-height:80vh;display:flex;flex-direction:column;box-shadow:var(--shadow-lg)}
+/* WEB-01/B: native <dialog> modals. ::backdrop replaces the old .modal-overlay
+   scrim; overscroll-behavior on both trap scroll gestures so the page behind a
+   modal never scrolls (no body overflow-locking, no layout shift). display is
+   scoped to [open] so the closed state is never overridden. */
+dialog.modal{padding:0;background:var(--bgColor-overlay);color:var(--fgColor-default);border:1px solid var(--borderColor-default);border-radius:6px;width:90%;max-width:800px;max-height:80vh;box-shadow:var(--shadow-lg)}
+dialog.modal[open]{display:flex;flex-direction:column}
+dialog:modal{overscroll-behavior:contain}
+dialog::backdrop{background:rgba(0,0,0,.5);backdrop-filter:blur(2px);overflow:hidden;overscroll-behavior:contain}
 .modal-header{display:flex;align-items:center;justify-content:space-between;padding:.75rem 1rem;border-bottom:1px solid var(--borderColor-default);background:var(--bgColor-muted);border-radius:6px 6px 0 0}
 .modal-header h3{font-size:.85rem;color:var(--fgColor-default);font-weight:600;display:flex;align-items:center;gap:.5rem}
 .modal-header h3 .octicon{color:var(--fgColor-accent)}
 .modal-header .modal-actions{display:flex;align-items:center;gap:.5rem}
 .modal-close{background:none;border:none;color:var(--fgColor-muted);font-size:1.1rem;cursor:pointer;padding:.25rem .5rem;border-radius:4px;display:inline-flex;align-items:center;justify-content:center}
 .modal-close:hover{color:var(--fgColor-danger);background:var(--bgColor-attentive)}
-.modal-body{flex:1;overflow-y:auto;padding:1rem;font-size:.8rem;line-height:1.6}
+.modal-body{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:1rem;font-size:.8rem;line-height:1.6}
 .modal-body pre{white-space:pre-wrap;word-break:break-all;color:var(--fgColor-muted);font-family:"SF Mono","Fira Code","JetBrains Mono",monospace;font-size:.75rem;margin:0}
 .modal-body .log-line{display:block;padding:.1rem 0}
 .modal-body .log-line:hover{background:var(--bgColor-muted);border-radius:3px}
@@ -111,8 +120,14 @@ tr:hover td{background:var(--bgColor-attentive)}
 .settings-modal textarea:focus{outline:none;border-color:var(--borderColor-accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--fgColor-accent) 20%,transparent)}
 .help-btn{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;background:var(--bgColor-muted);border:1px solid var(--borderColor-default);border-radius:50%;color:var(--fgColor-muted);font-size:.7rem;cursor:pointer;position:relative}
 .help-btn:hover{background:var(--bgColor-attentive);color:var(--fgColor-default)}
-.help-btn .tooltip{display:none;position:absolute;bottom:130%;left:50%;transform:translateX(-50%);background:var(--bgColor-muted);color:var(--fgColor-default);border:1px solid var(--borderColor-default);border-radius:6px;padding:.5rem .75rem;font-size:.7rem;white-space:nowrap;z-index:400;pointer-events:none;box-shadow:var(--shadow-md)}
-.help-btn:hover .tooltip{display:block}
+/* WEB-01/B: SSH keygen help is a popover="hint" tooltip (interestfor trigger),
+   anchor-positioned above its button. No hand-rolled positioning. */
+#sshKeygenHelp{margin:0;inset:auto;background:var(--bgColor-muted);color:var(--fgColor-default);border:1px solid var(--borderColor-default);border-radius:6px;padding:.5rem .75rem;font-size:.7rem;max-width:min(320px,80vw);box-shadow:var(--shadow-md)}
+#sshKeygenHelp code{font-family:ui-monospace,monospace}
+@supports (position-area:block-start){
+  #sshKeygenHelp{position-area:block-start;position-try-fallbacks:flip-block}
+}
+.form-error{color:var(--fgColor-danger);font-size:.75rem;margin:.25rem 0 .5rem}
 .token-row{display:flex;gap:.5rem;margin-bottom:.5rem}
 .token-row input{flex:1;background:var(--bgColor-muted);border:1px solid var(--borderColor-default);border-radius:6px;color:var(--fgColor-default);font-family:"SF Mono","Fira Code",monospace;font-size:.8rem;padding:.5rem .75rem}
 .token-row input:focus{outline:none;border-color:var(--borderColor-accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--fgColor-accent) 20%,transparent)}
@@ -132,13 +147,22 @@ tr:hover td{background:var(--bgColor-attentive)}
 @media(max-width:768px){.actions-cell{flex-direction:column}.app-header{padding:.75rem 1rem}main{padding:1rem}}
 /* Tabs */
 .tabs{display:flex;gap:.25rem;background:var(--tabs-bg);border:1px solid var(--borderColor-default);border-radius:6px;padding:.25rem;margin-bottom:1rem}
-.tab{appearance:none;background:none;border:none;cursor:pointer;font-family:inherit;font-size:.8rem;font-weight:600;color:var(--fgColor-muted);padding:.5rem 1rem;border-radius:4px;margin-bottom:0;transition:color .1s,background .1s;display:inline-flex;align-items:center;gap:.4rem}
+.tab{position:relative;appearance:none;background:none;border:none;cursor:pointer;font-family:inherit;font-size:.8rem;font-weight:600;color:var(--fgColor-muted);padding:.5rem 1rem;border-radius:4px;margin-bottom:0;transition:color .1s,background .1s;display:inline-flex;align-items:center;gap:.4rem}
 .tab:hover{color:var(--fgColor-default);background:color-mix(in srgb,var(--bgColor-default) 40%,transparent)}
-.tab.active{background:var(--tab-active-bg);color:var(--tab-active-accent);box-shadow:var(--shadow-sm)}
+/* WEB-01/C: style the selected tab from aria-selected so the visual state can
+   never disagree with the accessible one, and mark it with a shape as well as a
+   color (WCAG 1.4.1) -- background/box-shadow are dropped in forced-colors mode,
+   a border is not. */
+.tab[aria-selected="true"]{background:var(--tab-active-bg);color:var(--tab-active-accent);box-shadow:var(--shadow-sm)}
+.tab[aria-selected="true"]::after{content:"";position:absolute;inset:auto .75rem .2rem;border-block-end:2px solid currentColor;border-radius:2px}
 .tab .tab-count{font-size:.65rem;font-weight:600;color:var(--fgColor-muted);background:var(--bgColor-muted);border:1px solid var(--borderColor-muted);border-radius:2em;padding:0 .45em;line-height:1.4}
-.tab.active .tab-count{color:var(--tab-active-accent);border-color:var(--tab-active-accent)}
-.tab-panel{display:none}
-.tab-panel.active{display:block}
+.tab[aria-selected="true"] .tab-count{color:var(--tab-active-accent);border-color:var(--tab-active-accent)}
+/* WEB-01/C: panels stack in one grid cell so a hidden panel costs no space and
+   the visible one never jumps. `hidden="until-found"` hides the subtree through
+   content-visibility (not display:none) so find-in-page can still reach it;
+   contain-intrinsic-size keeps its reserved size at zero while hidden. */
+.tab-panels{display:grid}
+.tab-panel{grid-area:1/1;min-width:0;contain-intrinsic-size:0px}
 /* Resource bars (node CPU / memory) */
 .res-cell{min-width:230px}
 .res-bar{position:relative;height:8px;border-radius:4px;background:var(--bgColor-inset);border:1px solid var(--borderColor-muted);overflow:hidden;margin-bottom:.3rem}
@@ -151,7 +175,17 @@ tr:hover td{background:var(--bgColor-attentive)}
 .node-role{display:inline-block;font-size:.65rem;color:var(--fgColor-muted);background:var(--bgColor-muted);border:1px solid var(--borderColor-muted);border-radius:2em;padding:.1rem .5rem;margin-top:.25rem}
 
 /* ---------- UX-01: toast notifications (replace alert()) ---------- */
-#toastContainer{position:fixed;top:1rem;right:1rem;z-index:400;display:flex;flex-direction:column;gap:.5rem;max-width:min(360px,90vw);pointer-events:none}
+/* WEB-01/B: toasts keep a capped stack + hover-pause (see showToast). The
+   stacking level is declared once here instead of scattered magic numbers. */
+/* Toasts are an in-page live region (capped stack + hover-pause below).
+   Measured in Chrome 14x: NOTHING non-aggressive can paint above an open
+   modal <dialog> - top-layer popovers render under it, and a second modal
+   (even an unbacked one) makes the first dialog inert and steals focus.
+   So errors raised WHILE a dialog is open must be surfaced INSIDE the
+   dialog (see #tokensError / #sshKeyError); the toast remains the channel
+   for page-level actions, where no dialog is up. */
+#toastContainer{position:fixed;top:1rem;right:1rem;z-index:1000;display:flex;flex-direction:column;gap:.5rem;max-width:min(360px,90vw);pointer-events:none}
+.toast{pointer-events:auto}
 .toast{pointer-events:auto;display:flex;align-items:flex-start;gap:.6rem;padding:.65rem .75rem;background:var(--bgColor-overlay);border:1px solid var(--borderColor-default);border-left-width:3px;border-radius:6px;box-shadow:var(--shadow-lg);font-size:.8rem;line-height:1.4;animation:toast-in .18s ease-out}
 .toast .toast-icon{flex-shrink:0;margin-top:1px}
 .toast .toast-body{flex:1;min-width:0}
@@ -170,7 +204,7 @@ tr:hover td{background:var(--bgColor-attentive)}
 @keyframes toast-out{to{opacity:0;transform:translateX(12px)}}
 
 /* ---------- UX-01: in-app confirm modal (replace confirm()) ---------- */
-#confirmModal .modal{max-width:440px}
+#confirmModal{max-width:440px}
 #confirmModal .confirm-body{font-size:.82rem;line-height:1.6;color:var(--fgColor-default)}
 #confirmModal .confirm-body .confirm-detail{margin-top:.6rem;padding:.55rem .75rem;background:var(--bgColor-attentive);border:1px solid var(--borderColor-default);border-radius:6px;font-size:.75rem;color:var(--fgColor-muted)}
 #confirmModal .confirm-body .confirm-detail code{background:var(--bgColor-inset);padding:.05rem .3rem;border-radius:4px;font-family:ui-monospace,monospace;color:var(--fgColor-default)}
@@ -221,6 +255,10 @@ tr.detail-row>td{padding:0;background:var(--bgColor-inset)}
 </style>
 </head>
 <body>
+<!-- Toasts: page-level live region. While a modal dialog is open, in-dialog
+     inline errors (#tokensError etc.) carry the message; this stays the
+     channel for actions taken from the page itself. -->
+<div id="toastContainer" aria-live="polite" aria-atomic="false"></div>
 <!-- UX-13: thin indeterminate progress bar shown while any action is in flight -->
 <div class="global-progress" id="globalProgress" role="progressbar" aria-hidden="true"></div>
 
@@ -263,30 +301,35 @@ tr.detail-row>td{padding:0;background:var(--bgColor-inset)}
   </h1>
   <div class="header-right">
     <div class="user-menu-wrap">
-      <button class="btn-icon" id="userMenuBtn" title="User settings" aria-label="User settings"
-        aria-haspopup="true" aria-expanded="false" aria-controls="userMenu" onclick="toggleUserMenu()">
+      <!-- WEB-01/B: Invoker Commands open the popover natively (click/Enter/Space,
+           light dismiss, Esc, focus restore). The focusgroup inside supplies
+           arrow-key navigation; aria-expanded is synced from the toggle event. -->
+      <button class="btn-icon" type="button" id="userMenuBtn" aria-label="User settings"
+        aria-haspopup="menu" aria-expanded="false"
+        commandfor="userMenu" command="toggle-popover">
         <svg class="octicon" width="16" height="16" aria-hidden="true"><use href="#octicon-gear"/></svg>
       </button>
-      <div class="user-menu" id="userMenu" role="menu" aria-label="User menu">
+      <div class="user-menu" id="userMenu" popover="auto">
+        <div class="user-menu-inner" focusgroup="menu nomemory" aria-labelledby="userMenuBtn">
         <div class="user-menu-label">Modes</div>
-        <button class="user-menu-item" onclick="cycleTheme()" id="themeMenuItem" title="Toggle light / dark theme">
+        <button type="button" class="user-menu-item" data-action="cycle-theme" id="themeMenuItem">
           <svg class="octicon" width="16" height="16" id="themeMenuIcon"><use href="#octicon-moon"/></svg>
           <span id="themeMenuLabel">Switch to Dark</span>
         </button>
-        <button class="user-menu-item" onclick="cycleViewMode()" id="viewModeMenuItem">
+        <button type="button" class="user-menu-item" data-action="cycle-view-mode" id="viewModeMenuItem">
           <svg class="octicon" width="16" height="16" id="viewModeMenuIcon"><use href="#octicon-cloud"/></svg>
           <span id="viewModeMenuLabel">Switch to Advanced view</span>
         </button>
         <hr class="user-menu-sep">
-        <button class="user-menu-item" onclick="openSSHKeyModal()">
+        <button type="button" class="user-menu-item" data-action="open-ssh-keys">
           <svg class="octicon" width="16" height="16"><use href="#octicon-key"/></svg>
           SSH Public Key
         </button>
-        <button class="user-menu-item" onclick="openTokensModal()">
+        <button type="button" class="user-menu-item" data-action="open-tokens">
           <svg class="octicon" width="16" height="16"><use href="#octicon-lock"/></svg>
           Access Tokens
         </button>
-        <button class="user-menu-item" onclick="openHelpModal()">
+        <button type="button" class="user-menu-item" data-action="open-help">
           <svg class="octicon" width="16" height="16"><use href="#octicon-info"/></svg>
           Help/Docs
         </button>
@@ -295,21 +338,22 @@ tr.detail-row>td{padding:0;background:var(--bgColor-inset)}
           <svg class="octicon" width="16" height="16"><use href="#octicon-sign-out"/></svg>
           Log out
         </a>
+        </div>
       </div>
     </div>
   </div>
 </header>
 
 <!-- UX-01: non-blocking toast notifications -->
-<div id="toastContainer" aria-live="polite" aria-atomic="false"></div>
 
-<!-- UX-01: in-app confirm modal (replaces native confirm()) -->
-<div class="modal-overlay" id="confirmModal" role="dialog" aria-modal="true" aria-labelledby="confirmModalTitle">
-  <div class="modal">
+<!-- UX-01 / WEB-01/B: native <dialog>. closedby="none" keeps the destructive
+     path explicit (Cancel/OK/X only, per the UX-16 safety intent); the browser
+     supplies focus containment, inert background and focus restore. -->
+<dialog class="modal" id="confirmModal" closedby="none" aria-labelledby="confirmModalTitle">
     <div class="modal-header">
       <h3><svg class="octicon" width="16" height="16" id="confirmModalIcon"><use href="#octicon-alert"/></svg><span id="confirmModalTitle">Are you sure?</span></h3>
       <div class="modal-actions">
-        <button class="modal-close" onclick="confirmActionCancel()" aria-label="Cancel"><svg class="octicon" width="16" height="16"><use href="#octicon-x-mark"/></svg></button>
+        <button class="modal-close" data-action="confirm-cancel" aria-label="Cancel"><svg class="octicon" width="16" height="16"><use href="#octicon-x-mark"/></svg></button>
       </div>
     </div>
     <div class="modal-body confirm-body">
@@ -322,36 +366,37 @@ tr.detail-row>td{padding:0;background:var(--bgColor-inset)}
       </div>
     </div>
     <div class="modal-footer">
-      <button class="btn btn-outline" id="confirmModalCancel" onclick="confirmActionCancel()">Cancel</button>
-      <button class="btn btn-primary" id="confirmModalOk" onclick="confirmActionOk()">Confirm</button>
+      <!-- autofocus lands on the SAFE action (dialog guide): Cancel -->
+      <button type="button" class="btn btn-outline" id="confirmModalCancel" data-action="confirm-cancel" autofocus>Cancel</button>
+      <button type="button" class="btn btn-primary" id="confirmModalOk" data-action="confirm-ok">Confirm</button>
     </div>
-  </div>
-</div>
+</dialog>
 
 <main>
-  <div class="tabs" role="tablist">
-    <button class="tab active" id="tab-deployments" role="tab" aria-selected="true" onclick="switchTab('deployments')">
+  <div class="tabs" role="tablist" focusgroup="tablist nomemory" aria-label="Views">
+    <button type="button" class="tab" id="tab-deployments" role="tab" aria-selected="true" focusgroupstart data-action="switch-tab" data-tab="deployments">
       <svg class="octicon" width="16" height="16"><use href="#octicon-cloud"/></svg>
       Deployments <span class="tab-count" id="deployCount">–</span>
     </button>
-    <button class="tab" id="tab-jobs" role="tab" aria-selected="false" onclick="switchTab('jobs')">
+    <button type="button" class="tab" id="tab-jobs" role="tab" aria-selected="false" data-action="switch-tab" data-tab="jobs">
       <svg class="octicon" width="16" height="16"><use href="#octicon-beaker"/></svg>
       Jobs <span class="tab-count" id="jobCount">–</span>
     </button>
-    <button class="tab" id="tab-nodes" role="tab" aria-selected="false" onclick="switchTab('nodes')">
+    <button type="button" class="tab" id="tab-nodes" role="tab" aria-selected="false" data-action="switch-tab" data-tab="nodes">
       <svg class="octicon" width="16" height="16"><use href="#octicon-pulse"/></svg>
       Cluster Nodes <span class="tab-count" id="nodeCount">–</span>
     </button>
   </div>
 
+  <div class="tab-panels">
   <!-- Deployments panel -->
-  <div class="tab-panel active" id="panel-deployments">
+  <div class="tab-panel" id="panel-deployments" role="tabpanel" aria-labelledby="tab-deployments">
     <!-- UX-07: fetch failures show as a dismissible banner (with retry), not a fake table row -->
     <div class="error-banner" id="deploymentsError" role="alert" hidden>
       <svg class="octicon" width="16" height="16"><use href="#octicon-alert"/></svg>
       <span class="error-banner-msg"></span>
-      <button class="btn btn-sm" onclick="fetchDeployments()">Retry</button>
-      <button class="error-banner-close" onclick="hideDeploymentsError()" aria-label="Dismiss">&times;</button>
+      <button class="btn btn-sm" data-action="refresh-deployments">Retry</button>
+      <button class="error-banner-close" data-action="dismiss-error" aria-label="Dismiss">&times;</button>
     </div>
     <div class="table-wrap">
       <table>
@@ -370,7 +415,7 @@ tr.detail-row>td{padding:0;background:var(--bgColor-inset)}
   </div>
 
   <!-- Jobs panel -->
-  <div class="tab-panel" id="panel-jobs">
+  <div class="tab-panel" id="panel-jobs" role="tabpanel" aria-labelledby="tab-jobs" hidden>
     <div class="table-wrap">
       <table>
         <thead>
@@ -388,7 +433,7 @@ tr.detail-row>td{padding:0;background:var(--bgColor-inset)}
   </div>
 
   <!-- Cluster Nodes panel -->
-  <div class="tab-panel" id="panel-nodes">
+  <div class="tab-panel" id="panel-nodes" role="tabpanel" aria-labelledby="tab-nodes" hidden>
     <div class="table-wrap">
       <table>
         <thead>
@@ -404,14 +449,15 @@ tr.detail-row>td{padding:0;background:var(--bgColor-inset)}
       </table>
     </div>
   </div>
+  </div><!-- /.tab-panels -->
 </main>
 
-<div class="modal-overlay" id="logModal" role="dialog" aria-modal="true" aria-label="Logs">
-  <div class="modal">
+<!-- WEB-01/B: native <dialog> with light dismiss; the close event stops the stream. -->
+<dialog class="modal" id="logModal" closedby="any" aria-label="Logs">
     <div class="modal-header">
       <h3><svg class="octicon" width="16" height="16"><use href="#octicon-pulse"/></svg><span id="logTitle">Logs</span></h3>
       <div class="modal-actions">
-        <button class="modal-close" onclick="closeLogModal()" aria-label="Close log window"><svg class="octicon" width="16" height="16" aria-hidden="true"><use href="#octicon-x-mark"/></svg></button>
+        <button type="button" class="modal-close" data-action="close-log" aria-label="Close log window"><svg class="octicon" width="16" height="16" aria-hidden="true"><use href="#octicon-x-mark"/></svg></button>
       </div>
     </div>
     <!-- UX-03: choose which pod / container to stream (hidden unless multi-pod or multi-container) -->
@@ -427,23 +473,22 @@ tr.detail-row>td{padding:0;background:var(--bgColor-inset)}
     <div class="modal-footer">
       <span class="status-text" id="logStatus">Connecting…</span>
       <!-- UX-05: copy the buffered logs to the clipboard / save to a file -->
-      <button class="btn btn-sm" id="logCopyBtn" onclick="copyLogView()" title="Copy logs to clipboard" aria-label="Copy logs to clipboard">
+      <button class="btn btn-sm" id="logCopyBtn" data-action="copy-log" title="Copy logs to clipboard" aria-label="Copy logs to clipboard">
         <svg class="octicon" width="16" height="16"><use href="#octicon-copy"/></svg> Copy
       </button>
-      <button class="btn btn-sm" id="logDownloadBtn" onclick="downloadLogView()" title="Download logs as a .txt file" aria-label="Download logs">
+      <button class="btn btn-sm" id="logDownloadBtn" data-action="download-log" title="Download logs as a .txt file" aria-label="Download logs">
         <svg class="octicon" width="16" height="16"><use href="#octicon-download"/></svg> Download
       </button>
       <span class="status-text">Follow: real-time</span>
     </div>
-  </div>
-</div>
+</dialog>
 
-<div class="modal-overlay" id="helpModal" role="dialog" aria-modal="true" aria-labelledby="helpModalTitle">
-  <div class="modal" style="max-width:560px">
+<!-- WEB-01/B: native <dialog> -->
+<dialog class="modal" id="helpModal" closedby="any" aria-labelledby="helpModalTitle" style="max-width:560px">
     <div class="modal-header">
       <h3><svg class="octicon" width="16" height="16"><use href="#octicon-info"/></svg><span id="helpModalTitle">Help</span></h3>
       <div class="modal-actions">
-        <button class="modal-close" onclick="closeHelpModal()" aria-label="Close help"><svg class="octicon" width="16" height="16"><use href="#octicon-x-mark"/></svg></button>
+        <button type="button" class="modal-close" data-action="close-help" aria-label="Close help"><svg class="octicon" width="16" height="16"><use href="#octicon-x-mark"/></svg></button>
       </div>
     </div>
     <div class="modal-body help-body">
@@ -475,56 +520,58 @@ tr.detail-row>td{padding:0;background:var(--bgColor-inset)}
       </ul>
     </div>
     <div class="modal-footer">
-      <button class="btn btn-primary" onclick="closeHelpModal()">Got it</button>
+      <button type="button" class="btn btn-primary" data-action="close-help">Got it</button>
     </div>
-  </div>
-</div>
+</dialog>
 
-<div class="modal-overlay settings-modal" id="sshKeyModal" role="dialog" aria-modal="true" aria-labelledby="sshKeyModalTitle">
-  <div class="modal">
+<!-- WEB-01/B: native <dialog>. The keygen hint is a popover="hint" tooltip
+     revealed by interestfor (hover/focus). The button itself copies the command,
+     so the hint is a description, never an expansion (no aria-expanded). -->
+<dialog class="modal settings-modal" id="sshKeyModal" closedby="any" aria-labelledby="sshKeyModalTitle">
     <div class="modal-header">
       <h3 id="sshKeyModalTitle"><svg class="octicon" width="16" height="16" aria-hidden="true"><use href="#octicon-key"/></svg>SSH Public Key</h3>
       <div class="modal-actions">
-        <button class="help-btn" onclick="navigator.clipboard.writeText('ssh-keygen -t ed25519 -c $(whoami)@amd.com')" title="Click to copy command">
-          <svg class="octicon" width="16" height="16"><use href="#octicon-info"/></svg>
-          <span class="tooltip">Run: ssh-keygen -t ed25519 -c $(whoami)@amd.com<br>Then paste the public key below</span>
+        <button type="button" class="help-btn" data-action="copy-text" data-text="ssh-keygen -t ed25519 -c $(whoami)@amd.com" interestfor="sshKeygenHelp" aria-describedby="sshKeygenHelp">
+          <svg class="octicon" width="16" height="16" aria-hidden="true"><use href="#octicon-info"/></svg>
         </button>
-        <button class="modal-close" onclick="closeSettingsModal('sshKeyModal')" aria-label="Close SSH key dialog"><svg class="octicon" width="16" height="16" aria-hidden="true"><use href="#octicon-x-mark"/></svg></button>
+        <div popover="hint" role="tooltip" id="sshKeygenHelp">Run <code>ssh-keygen -t ed25519 -c $(whoami)@amd.com</code>, then paste the public key below.</div>
+        <button type="button" class="modal-close" data-action="close-modal" data-modal="sshKeyModal" aria-label="Close SSH key dialog"><svg class="octicon" width="16" height="16" aria-hidden="true"><use href="#octicon-x-mark"/></svg></button>
       </div>
     </div>
-    <div class="modal-body"><textarea id="sshKeyInput" placeholder="Paste your SSH public key here…"></textarea></div>
+    <div class="modal-body"><textarea id="sshKeyInput" placeholder="Paste your SSH public key here…"></textarea>
+      <!-- WEB-01/B: in-dialog error surface (toasts cannot paint over open modals) -->
+      <div id="sshKeyError" class="form-error" role="alert" hidden></div></div>
     <div class="modal-footer">
-      <button class="btn btn-outline" onclick="closeSettingsModal('sshKeyModal')">Cancel</button>
+      <button type="button" class="btn btn-outline" data-action="close-modal" data-modal="sshKeyModal">Cancel</button>
       <!-- UX-12: a public key is meant to be shared; make it easy to copy. -->
-      <button class="btn btn-outline" id="sshCopyBtn" onclick="copySSHKey()">
+      <button type="button" class="btn btn-outline" id="sshCopyBtn" data-action="copy-ssh-key">
         <svg class="octicon" width="16" height="16"><use href="#octicon-copy"/></svg> Copy
       </button>
-      <button class="btn btn-primary" onclick="saveSSHKey()">Save</button>
+      <button type="button" class="btn btn-primary" data-action="save-ssh-key">Save</button>
     </div>
-  </div>
-</div>
+</dialog>
 
-<div class="modal-overlay settings-modal" id="tokensModal" role="dialog" aria-modal="true" aria-labelledby="tokensModalTitle">
-  <div class="modal">
+<!-- WEB-01/B: native <dialog> -->
+<dialog class="modal settings-modal" id="tokensModal" closedby="any" aria-labelledby="tokensModalTitle">
     <div class="modal-header">
       <h3 id="tokensModalTitle"><svg class="octicon" width="16" height="16" aria-hidden="true"><use href="#octicon-lock"/></svg>Access Tokens</h3>
       <div class="modal-actions">
-        <button class="modal-close" onclick="closeSettingsModal('tokensModal')" aria-label="Close access tokens dialog"><svg class="octicon" width="16" height="16" aria-hidden="true"><use href="#octicon-x-mark"/></svg></button>
+        <button type="button" class="modal-close" data-action="close-modal" data-modal="tokensModal" aria-label="Close access tokens dialog"><svg class="octicon" width="16" height="16" aria-hidden="true"><use href="#octicon-x-mark"/></svg></button>
       </div>
     </div>
     <div class="modal-body">
       <!-- UX-11: dynamic token rows (add/remove) instead of a fixed 3-row grid -->
       <div id="tokenRows" class="token-rows"></div>
-      <button class="btn btn-outline btn-sm" id="addTokenRowBtn" onclick="addTokenRow()">
+      <div id="tokensError" class="form-error" role="alert" hidden></div>
+      <button type="button" class="btn btn-outline btn-sm" id="addTokenRowBtn" data-action="add-token-row">
         <svg class="octicon" width="16" height="16"><use href="#octicon-plus"/></svg> Add token
       </button>
     </div>
     <div class="modal-footer">
-      <button class="btn btn-outline" onclick="closeSettingsModal('tokensModal')">Cancel</button>
-      <button class="btn btn-primary" onclick="saveTokens()">Save</button>
+      <button type="button" class="btn btn-outline" data-action="close-modal" data-modal="tokensModal">Cancel</button>
+      <button type="button" class="btn btn-primary" data-action="save-tokens">Save</button>
     </div>
-  </div>
-</div>
+</dialog>
 
 
 <script>
@@ -558,12 +605,11 @@ function setViewMode(mode) {
   viewMode = (mode === 'advanced') ? 'advanced' : 'basic';
   const advanced = viewMode === 'advanced';
   const tabs = { jobs: 'tab-jobs', nodes: 'tab-nodes' };
-  const panels = { jobs: 'panel-jobs', nodes: 'panel-nodes' };
   for (const key of Object.keys(tabs)) {
     const el = document.getElementById(tabs[key]);
-    const pan = document.getElementById(panels[key]);
     if (el) el.style.display = advanced ? '' : 'none';
-    if (pan) pan.classList.toggle('active', advanced ? pan.classList.contains('active') : false);
+    // A tab that is display:none is not focusable and focusgroup skips it, so
+    // hiding the tab is enough -- switchTab() below un-shows its panel.
   }
   if (!advanced) switchTab('deployments'); // can't sit on a hidden tab
   // Update the menu label + icon.
@@ -581,14 +627,14 @@ function setViewMode(mode) {
 function cycleViewMode() {
   setViewMode(viewMode === 'basic' ? 'advanced' : 'basic');
   saveUserSetting('view-mode', viewMode);
-  document.getElementById('userMenu').classList.remove('open');
+  closeUserMenu();
 }
 
 function cycleTheme() {
   const next = document.documentElement.getAttribute('data-color-mode') === 'light' ? 'frappe' : 'latte';
   setTheme(next);
   saveUserSetting('theme', next);
-  document.getElementById('userMenu').classList.remove('open');
+  closeUserMenu();
 }
 
 // Persists a single setting (key -> value) into the user-settings Secret.
@@ -636,6 +682,19 @@ function safeWorkloadURL(u) {
   if (isAbsPath && u === '/') return '';
   if (/[\s\u0000-\u001f]/.test(u)) return '';
   return u;
+}
+
+// WEB-01/A1: HTML-escape untrusted text before interpolating it into an
+// innerHTML template. Every value below comes from the Kubernetes API (pod and
+// container names, roles, phases, error bodies), so none of it is a compile-time
+// constant and none of it may be able to break out of a text node or an
+// attribute. Escaping (rather than sanitizing) is the right tool: these
+// templates only ever insert text, never markup.
+function esc(v) {
+  const s = v == null ? '' : String(v);
+  return s.replace(/[&<>"']/g, ch => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  }[ch]));
 }
 
 let deployments = [];
@@ -760,7 +819,7 @@ async function toggleRowDetail(name, btn) {
       renderRowDetail(name, pods);
     } catch (err) {
       const el = document.getElementById('detail-' + CSS.escape(name));
-      if (el) el.innerHTML = `<span class="detail-error">Failed to load pods: ${err.message}</span>`;
+      if (el) el.innerHTML = `<span class="detail-error">Failed to load pods: ${esc(err.message)}</span>`;
     }
   }
 }
@@ -778,16 +837,18 @@ function buildRowDetailHTML(pods) {
       const cls = c.ready ? 'dot-ok' : 'dot-bad';
       const title = `${c.name}: ${c.ready ? 'ready' : 'not ready'}` +
         (c.restartCount ? ` (${c.restartCount} restart${c.restartCount === 1 ? '' : 's'})` : '');
-      return `<span class="ctr-dot ${cls}" title="${title}" aria-label="${title}"></span>` +
-        `<span class="ctr-name">${c.name}</span>` + (c.restartCount ? `<span class="ctr-restarts">${c.restartCount}↻</span>` : '');
+      const t = esc(title);
+      return `<span class="ctr-dot ${cls}" title="${t}" aria-label="${t}"></span>` +
+        `<span class="ctr-name">${esc(c.name)}</span>` +
+        (c.restartCount ? `<span class="ctr-restarts">${esc(c.restartCount)}↻</span>` : '');
     }).join('');
     const phase = p.phase || (p.ready ? 'Running' : 'Unknown');
     const phaseCls = p.ready ? 'success' : 'warn';
     return `<div class="detail-pod">
       <div class="detail-pod-head">
-        <span class="pod-name" title="${p.name}">${p.name}</span>
-        <span class="status-badge ${phaseCls}">${phase}</span>
-        ${p.podIP ? `<span class="pod-ip">${p.podIP}</span>` : ''}
+        <span class="pod-name" title="${esc(p.name)}">${esc(p.name)}</span>
+        <span class="status-badge ${phaseCls}">${esc(phase)}</span>
+        ${p.podIP ? `<span class="pod-ip">${esc(p.podIP)}</span>` : ''}
       </div>
       <div class="detail-containers">${dots}</div>
     </div>`;
@@ -820,15 +881,15 @@ function renderDeployments() {
     const spin = '<span class="busy-spinner" role="status" aria-label="Working"></span>';
     const expanded = expandedRows.has(d.name);
     return `
-    <tr data-name="${d.name}" class="${expanded ? 'expanded' : ''}">
+    <tr data-name="${esc(d.name)}" class="${expanded ? 'expanded' : ''}">
       <td class="name-cell">
         <div class="name-cell-inner">
-          <button class="row-expander" aria-expanded="${expanded}" aria-label="${expanded ? 'Collapse' : 'Expand'} ${d.name} details" onclick="toggleRowDetail('${d.name}', this)">
+          <button type="button" class="row-expander" data-action="toggle-detail" data-name="${esc(d.name)}" aria-expanded="${expanded}" aria-label="${expanded ? 'Collapse' : 'Expand'} ${esc(d.name)} details">
             <svg class="octicon" width="12" height="12"><use href="#octicon-chevron-${expanded ? 'down' : 'right'}"/></svg>
           </button>
-          ${d.workloadIcon ? `<svg class="octicon workload-icon" width="16" height="16" aria-hidden="true"><use href="#octicon-${d.workloadIcon}"/></svg>` : ''}
-          <span>${d.name}</span>
-          ${safeWorkloadURL(d.workloadUrl) ? `<a class="workload-link" href="${safeWorkloadURL(d.workloadUrl)}" target="_blank" rel="noopener noreferrer" title="Open ${safeWorkloadURL(d.workloadUrl)}">
+          ${d.workloadIcon ? `<svg class="octicon workload-icon" width="16" height="16" aria-hidden="true"><use href="#octicon-${esc(d.workloadIcon)}"/></svg>` : ''}
+          <span>${esc(d.name)}</span>
+          ${safeWorkloadURL(d.workloadUrl) ? `<a class="workload-link" href="${esc(safeWorkloadURL(d.workloadUrl))}" target="_blank" rel="noopener noreferrer" title="Open ${esc(safeWorkloadURL(d.workloadUrl))}">
             <svg class="octicon" width="12" height="12"><use href="#octicon-link-external"/></svg>
           </a>` : ''}
         </div>
@@ -847,21 +908,21 @@ function renderDeployments() {
       </td>
       <td>
         <div class="actions-cell">
-          <div class="toggle ${d.running ? 'on' : ''} ${busy ? 'busy' : ''}" role="switch" tabindex="${busy ? -1 : 0}" aria-checked="${d.running ? 'true' : 'false'}" ${busy ? 'aria-disabled="true"' : ''} aria-label="${d.running ? 'Stop' : 'Start'} ${d.name}" onclick="${busy ? '' : `toggleDeployment('${d.name}', ${!d.running})`}" onkeydown="${busy ? '' : `toggleKey(event, '${d.name}', ${!d.running})`}" title="${d.running ? 'Stop' : 'Start'}">${busy ? spin : ''}</div>
-          <button class="btn-icon logs" onclick="showLogs('${d.name}')" title="View logs" aria-label="View logs for ${d.name}">
+          <div class="toggle ${d.running ? 'on' : ''} ${busy ? 'busy' : ''}" role="switch" tabindex="${busy ? -1 : 0}" data-action="toggle-deployment" data-name="${esc(d.name)}" data-run="${!d.running}" aria-checked="${d.running ? 'true' : 'false'}" ${busy ? 'aria-disabled="true"' : ''} aria-label="${d.running ? 'Stop' : 'Start'} ${esc(d.name)}" title="${d.running ? 'Stop' : 'Start'}">${busy ? spin : ''}</div>
+          <button type="button" class="btn-icon logs" data-action="show-logs" data-name="${esc(d.name)}" title="View logs" aria-label="View logs for ${esc(d.name)}">
             <svg class="octicon" width="16" height="16" aria-hidden="true"><use href="#octicon-log"/></svg>
           </button>
-          <button class="btn-icon warning ${busy ? 'busy' : ''}" ${busy ? 'aria-disabled="true"' : ''} onclick="${busy ? '' : `killPods('${d.name}')`}" title="Terminate pods" aria-label="Terminate pods for ${d.name}">
+          <button type="button" class="btn-icon warning ${busy ? 'busy' : ''}" ${busy ? 'aria-disabled="true"' : ''} data-action="kill-pods" data-name="${esc(d.name)}" title="Terminate pods" aria-label="Terminate pods for ${esc(d.name)}">
             ${busy ? spin : '<svg class="octicon" width="16" height="16" aria-hidden="true"><use href="#octicon-issue-reopened"/></svg>'}
           </button>
           ${viewMode === 'advanced' ? `
-          <button class="btn-icon danger ${busy ? 'busy' : ''}" ${busy ? 'aria-disabled="true"' : ''} onclick="${busy ? '' : `deleteDeployment('${d.name}')`}" title="Delete deployment" aria-label="Delete deployment ${d.name}">
+          <button type="button" class="btn-icon danger ${busy ? 'busy' : ''}" ${busy ? 'aria-disabled="true"' : ''} data-action="delete-deployment" data-name="${esc(d.name)}" title="Delete deployment" aria-label="Delete deployment ${esc(d.name)}">
             ${busy ? spin : '<svg class="octicon" width="16" height="16" aria-hidden="true"><use href="#octicon-crosshairs"/></svg>'}
           </button>` : ''}
         </div>
       </td>
     </tr>
-    ${expanded ? `<tr class="detail-row" data-detail-for="${d.name}"><td colspan="3"><div class="row-detail" id="detail-${CSS.escape(d.name)}">Loading…</div></td></tr>` : ''}`;
+    ${expanded ? `<tr class="detail-row" data-detail-for="${esc(d.name)}"><td colspan="3"><div class="row-detail" id="detail-${CSS.escape(d.name)}">Loading…</div></td></tr>` : ''}`;
   }).join('');
   // Render cached detail immediately for freshly re-expanded rows (no refetch).
   expandedRows.forEach(name => {
@@ -869,6 +930,69 @@ function renderDeployments() {
     if (cache) renderRowDetail(name, cache);
   });
 }
+
+// ---------- WEB-01/A2: delegated row/header actions ----------
+// Inline `onclick=...` templates put cluster-controlled strings in a
+// JavaScript string context, where a quote in a name escapes the handler
+// (DOM-XSS). Every action now lives in a data attribute and is dispatched here,
+// so untrusted values only ever reach the DOM as escaped text or attribute data.
+const ACTIONS = {
+  'toggle-detail': el => toggleRowDetail(el.dataset.name),
+  'toggle-deployment': el => toggleDeployment(el.dataset.name, el.dataset.run === 'true'),
+  'show-logs': el => showLogs(el.dataset.name),
+  'show-job-logs': el => showJobLogs(el.dataset.name),
+  'kill-pods': el => killPods(el.dataset.name),
+  'delete-deployment': el => deleteDeployment(el.dataset.name),
+  'refresh-deployments': () => fetchDeployments(),
+  'dismiss-error': () => hideDeploymentsError(),
+  'switch-tab': el => switchTab(el.dataset.tab),
+  'cycle-theme': () => cycleTheme(),
+  'cycle-view-mode': () => cycleViewMode(),
+  'open-ssh-keys': () => openSSHKeyModal(),
+  'open-tokens': () => openTokensModal(),
+  'open-help': () => openHelpModal(),
+  'close-log': () => closeLogModal(),
+  'close-help': () => closeHelpModal(),
+  'close-modal': el => closeSettingsModal(el.dataset.modal),
+  'copy-log': () => copyLogView(),
+  'download-log': () => downloadLogView(),
+  'copy-ssh-key': () => copySSHKey(),
+  'save-ssh-key': () => saveSSHKey(),
+  'save-tokens': () => saveTokens(),
+  'add-token-row': () => addTokenRow(),
+  'confirm-ok': () => confirmActionOk(),
+  'confirm-cancel': () => confirmActionCancel(),
+  'copy-text': el => {
+    const text = el.dataset.text || '';
+    navigator.clipboard.writeText(text)
+      .then(() => showToast('Copied to clipboard.', { variant: 'success', duration: 2000 }))
+      .catch(err => showToast(`Could not copy: ${err.message}`, { variant: 'error' }));
+  },
+};
+
+// The action target may be a nested <svg>/<use> (event.target is then the SVG),
+// and `aria-disabled` (not `disabled`) is what keeps a busy control focusable,
+// so the guard has to be checked here rather than left to the browser.
+function dispatchAction(ev) {
+  const el = ev.target.closest && ev.target.closest('[data-action]');
+  if (!el) return;
+  if (el.closest('[aria-disabled="true"]')) { ev.preventDefault(); return; }
+  const fn = ACTIONS[el.dataset.action];
+  if (!fn) return;
+  ev.preventDefault();
+  fn(el);
+}
+
+document.addEventListener('click', dispatchAction);
+// role="switch" is a non-button control, so Space/Enter activation is ours to
+// implement (previously an inline onkeydown per row).
+document.addEventListener('keydown', ev => {
+  if (ev.key !== ' ' && ev.key !== 'Enter' && ev.key !== 'Spacebar') return;
+  const el = ev.target.closest && ev.target.closest('[data-action="toggle-deployment"]');
+  if (!el || el.closest('[aria-disabled="true"]')) return;
+  ev.preventDefault();
+  toggleDeployment(el.dataset.name, el.dataset.run === 'true');
+});
 
 // ---------- UX-01: toast notifications ----------
 // Non-blocking, auto-dismissing toasts. Replaces alert() for all feedback.
@@ -883,7 +1007,7 @@ function showToast(message, opts = {}) {
   el.className = `toast ${variant}`;
   el.setAttribute('role', variant === 'error' ? 'alert' : 'status');
   const titleEl = titles[variant]
-    ? `<div class="toast-title">${titles[variant]}</div>` : '';
+    ? `<div class="toast-title">${esc(titles[variant])}</div>` : '';
   el.innerHTML = `
     <svg class="octicon toast-icon" width="16" height="16"><use href="#octicon-${icons[variant]||'info'}"/></svg>
     <div class="toast-body">${titleEl}<div class="toast-msg"></div></div>
@@ -895,9 +1019,24 @@ function showToast(message, opts = {}) {
     el.addEventListener('animationend', () => el.remove(), { once: true });
   };
   el.querySelector('.toast-close').addEventListener('click', dismiss);
+  // WEB-01/B (A16): cap the stack (oldest leaves first) so a burst of errors
+  // cannot cover the whole viewport, and pause the dismiss timer while the
+  // pointer is over a toast so text is readable at any pace.
+  const TOAST_MAX = 4;
+  while (container.querySelectorAll('.toast').length >= TOAST_MAX) container.firstElementChild.remove();
   container.appendChild(el);
   const duration = opts.duration != null ? opts.duration : (variant === 'error' ? 8000 : 4000);
-  if (duration > 0) setTimeout(dismiss, duration);
+  if (duration > 0) {
+    let remaining = duration;
+    let started = Date.now();
+    let timer = setTimeout(dismiss, remaining);
+    const pause = () => { clearTimeout(timer); remaining -= Date.now() - started; };
+    const resume = () => { started = Date.now(); timer = setTimeout(dismiss, Math.max(0, remaining)); };
+    el.addEventListener('pointerenter', pause);
+    el.addEventListener('pointerleave', resume);
+    el.addEventListener('focusin', pause);
+    el.addEventListener('focusout', resume);
+  }
   return el;
 }
 
@@ -946,7 +1085,7 @@ function confirmAction(opts = {}) {
     ok.disabled = false;
   }
 
-  modal.classList.add('open');
+  modal.showModal();
   // Focus the type box (irreversible) or the safe Cancel button (default) - never
   // the destructive OK button.
   if (requireText) { typeInput.focus(); }
@@ -955,7 +1094,9 @@ function confirmAction(opts = {}) {
 }
 function _confirmResolve(value) {
   const modal = document.getElementById('confirmModal');
-  modal.classList.remove('open');
+  // close(value) records the outcome so the queued close event can tell an
+  // explicit OK apart from any other dismissal path.
+  if (modal.open) modal.close(value ? 'ok' : 'cancel');
   // UX-16: drop the type-to-confirm listener and re-enable OK so the next
   // (plain) confirm isn't left disabled.
   if (confirmTypeCleanup) { confirmTypeCleanup(); confirmTypeCleanup = null; }
@@ -967,9 +1108,13 @@ function _confirmResolve(value) {
 function confirmActionOk() { _confirmResolve(true); }
 function confirmActionCancel() { _confirmResolve(false); }
 
-// Overlay click + Escape cancel the confirm modal.
-document.getElementById('confirmModal').addEventListener('click', e => { if (e.target === e.currentTarget) confirmActionCancel(); });
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.getElementById('confirmModal').classList.contains('open')) confirmActionCancel(); });
+// WEB-01/B: any close that did not choose OK (X button is wired to cancel;
+// closedby="none" blocks Esc/backdrop) resolves false. The close event is the
+// single teardown path; returnValue distinguishes ok from cancel.
+document.getElementById('confirmModal').addEventListener('close', function () {
+  if (this.returnValue !== 'ok') _confirmResolve(false);
+  this.returnValue = ''; // guide: clear so a stale value cannot leak
+});
 
 // UX-08: poll the deployments list until the given deployment reaches the
 // expected running state (or timeout). Never mutate the cached row optimistically;
@@ -983,11 +1128,6 @@ async function waitForDeploymentState(name, expectRunning, timeoutMs = 8000, int
     await new Promise(r => setTimeout(r, intervalMs));
   }
   return false; // timed out; last fetch already rendered the real (current) state
-}
-
-// Keyboard activation for the toggle switch (role="switch"): Space or Enter.
-function toggleKey(ev, name, run) {
-  if (ev.key === ' ' || ev.key === 'Enter') { ev.preventDefault(); toggleDeployment(name, run); }
 }
 
 async function toggleDeployment(name, run) {
@@ -1035,7 +1175,7 @@ async function deleteDeployment(name) {
   const podCount = (d.pods || []).length;
   // UX-16: preview what will be removed and require typing the name, since a
   // deployment delete is irreversible (its ReplicaSet + pods go with it).
-  const bits = [`<code>${name}</code>`];
+  const bits = [`<code>${esc(name)}</code>`];
   if (podCount > 0) bits.push(`${podCount} pod(s)`);
   else if (replicas > 0) bits.push(`${replicas} replica(s)`);
   if (ready > 0) bits.push(`${ready} currently running`);
@@ -1069,14 +1209,14 @@ function populateLogSelectors() {
   podSel.innerHTML = logPods.map(pod => {
     const label = pod.ready ? pod.name : `${pod.name} (not ready)`;
     const sel = pod.name === logPod ? ' selected' : '';
-    return `<option value="${pod.name}"${sel}>${label}</option>`;
+    return `<option value="${esc(pod.name)}"${sel}>${esc(label)}</option>`;
   }).join('');
   // Container options for the currently-selected pod.
   const cur = logPods.find(p => p.name === logPod) || logPods[0];
   const ctrs = (cur && cur.containers) || [];
   ctrSel.innerHTML = ctrs.map(c => {
     const sel = c === logContainer ? ' selected' : '';
-    return `<option value="${c}"${sel}>${c}</option>`;
+    return `<option value="${esc(c)}"${sel}>${esc(c)}</option>`;
   }).join('');
 }
 
@@ -1125,7 +1265,7 @@ function openLogModalFor(deploymentName, podName, containerName) {
   title.textContent = `${deploymentName} / ${podName}`;
   contentEl.innerHTML = '';
   status.textContent = 'Connecting…';
-  modal.classList.add('open');
+  modal.showModal();
 
   // Build WebSocket URL relative to current path (subPath support)
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -1151,10 +1291,10 @@ function openLogModalFor(deploymentName, podName, containerName) {
           // socket must not fire a stale timer (would kill the new stream).
           if (!isCurrent()) return;
           status.textContent = msg.error ? `Stream ended: ${msg.error}, reconnecting in 3s…` : 'Stream ended, reconnecting in 3s…';
-          if (!modal.classList.contains('open')) return;
+          if (!modal.open) return;
           // Reconnect to the CURRENT selection (not a stale closure value).
           setTimeout(() => {
-            if (isCurrent() && modal.classList.contains('open')) restartLogStream();
+            if (isCurrent() && modal.open) restartLogStream();
           }, 3000);
         } else if (msg.error) {
           if (isCurrent()) status.textContent = `Error: ${msg.error}`;
@@ -1188,10 +1328,10 @@ function openLogModalFor(deploymentName, podName, containerName) {
     // or the modal was closed) must NOT schedule a reconnect. Only the
     // current socket, while the modal is open, triggers the 3s retry.
     if (!isCurrent()) return;
-    if (modal.classList.contains('open')) {
+    if (modal.open) {
       status.textContent = 'Disconnected, reconnecting in 3s…';
       setTimeout(() => {
-        if (isCurrent() && modal.classList.contains('open')) restartLogStream();
+        if (isCurrent() && modal.open) restartLogStream();
       }, 3000);
     }
   };
@@ -1221,8 +1361,16 @@ function closeLogModal() {
     logWS = null;
   }
   if (logAbortController) { logAbortController.abort(); logAbortController = null; }
-  document.getElementById('logModal').classList.remove('open');
+  const dlg = document.getElementById('logModal');
+  if (dlg.open) dlg.close();
 }
+// WEB-01/B: Esc / backdrop / X all close the native dialog; the close event is
+// the single stop-the-stream path (idempotent with closeLogModal()).
+document.getElementById('logModal').addEventListener('close', () => {
+  logStreamToken++;
+  if (logWS) { try { logWS.send(JSON.stringify({ action: 'stop' })); } catch {} logWS.close(); logWS = null; }
+  if (logAbortController) { logAbortController.abort(); logAbortController = null; }
+});
 // UX-05: gather the buffered log lines as plain text (newline-joined).
 // Pure + testable: pass an array of {textContent}-like nodes/strings.
 function buildLogText(contentEl) {
@@ -1279,8 +1427,7 @@ function downloadLogView() {
   }
 }
 
-document.getElementById('logModal').addEventListener('click', e => { if (e.target === e.currentTarget) closeLogModal(); });
-document.addEventListener('keydown', e => { if (e.key === 'Escape') closeLogModal(); });
+// (WEB-01/B) overlay-click and Escape listeners removed: closedby="any" + native dialog Esc.
 
 function showDeploymentsError(message) {
   const el = document.getElementById('deploymentsError');
@@ -1336,22 +1483,22 @@ function renderJobs() {
     if (j.failed)    counts.push(j.failed + ' failed');
     const countText = counts.length ? counts.join(', ') : '—';
     return `
-      <tr data-name="${j.name}">
+      <tr data-name="${esc(j.name)}">
         <td class="name-cell">
           <div class="name-cell-inner">
-            <span class="job-dot" style="background:${m.dot}" title="${m.label}"></span>
-            <span>${j.name}</span>
+            <span class="job-dot" style="background:${m.dot}" title="${esc(m.label)}"></span>
+            <span>${esc(j.name)}</span>
           </div>
         </td>
         <td>
           <span class="status-badge ${m.cls}">
             <svg class="octicon" width="12" height="12"><use href="${m.icon}"/></svg>
-            ${m.label} <span style="font-weight:400;opacity:.8">· ${countText}</span>
+            ${esc(m.label)} <span style="font-weight:400;opacity:.8">· ${esc(countText)}</span>
           </span>
         </td>
         <td>
           <div class="actions-cell">
-            <button class="btn-icon logs" onclick="showJobLogs('${j.name}')" title="View job output" aria-label="View output for job ${j.name}">
+            <button type="button" class="btn-icon logs" data-action="show-job-logs" data-name="${esc(j.name)}" title="View job output" aria-label="View output for job ${esc(j.name)}">
               <svg class="octicon" width="16" height="16"><use href="#octicon-log"/></svg>
             </button>
           </div>
@@ -1375,21 +1522,89 @@ async function fetchJobs() {
     document.getElementById('jobsBody').innerHTML =
       `<tr><td colspan="3" class="empty-state">
         <svg class="octicon" width="32" height="32"><use href="#octicon-alert"/></svg>
-        <div>Failed to load jobs: ${err.message}</div>
+        <div>Failed to load jobs: ${esc(err.message)}</div>
       </td></tr>`;
   }
 }
 // ---------- Tabs ----------
+// WEB-01/C: a real ARIA tablist whose state lives in aria-selected (styled from,
+// never a parallel .active class) and whose panels are role=tabpanel regions
+// hidden with hidden="until-found" so find-in-page can still reach them.
+// `focusgroup="tablist"` provides the roving tabindex and arrow keys natively;
+// where it is missing we attach the same handling by hand.
+const TAB_IDS = {
+  deployments: { tab: 'tab-deployments', panel: 'panel-deployments' },
+  jobs: { tab: 'tab-jobs', panel: 'panel-jobs' },
+  nodes: { tab: 'tab-nodes', panel: 'panel-nodes' },
+};
+
 function switchTab(name) {
-  const panels = { deployments: 'panel-deployments', jobs: 'panel-jobs', nodes: 'panel-nodes' };
-  const tabs = { deployments: 'tab-deployments', jobs: 'tab-jobs', nodes: 'tab-nodes' };
-  for (const key of Object.keys(panels)) {
+  const ids = TAB_IDS[name];
+  if (!ids) return;
+  for (const key of Object.keys(TAB_IDS)) {
     const active = key === name;
-    document.getElementById(panels[key]).classList.toggle('active', active);
-    const tab = document.getElementById(tabs[key]);
-    tab.classList.toggle('active', active);
+    // 'until-found' degrades to a plain hidden attribute where the engine has
+    // no find-in-page support for hidden subtrees.
+    document.getElementById(TAB_IDS[key].panel).hidden = active ? false : 'until-found';
+    const tab = document.getElementById(TAB_IDS[key].tab);
     tab.setAttribute('aria-selected', active ? 'true' : 'false');
+    // focusgroup="nomemory": focus must enter the group on the selected tab, so
+    // the marker travels with the selection.
+    tab.toggleAttribute('focusgroupstart', active);
   }
+}
+
+// Selection follows focus (the tablist default): it saves a keypress and matches
+// how a native radio group behaves. focusin covers native focusgroup arrows, the
+// fallback below, find-in-page and script-driven focus alike.
+document.querySelector('.tabs[role="tablist"]').addEventListener('focusin', ev => {
+  const tab = ev.target.closest('[role="tab"][data-tab]');
+  if (tab) switchTab(tab.dataset.tab);
+});
+
+if (!Object.hasOwn(HTMLElement.prototype, 'focusGroup')) {
+  const tablist = document.querySelector('.tabs[role="tablist"]');
+  tablist.addEventListener('keydown', ev => {
+    // Basic view hides the Advanced tabs; they leave both orders at once.
+    const tabs = [...tablist.querySelectorAll('[role="tab"]')].filter(el => el.offsetParent !== null);
+    const at = tabs.indexOf(document.activeElement);
+    if (at < 0) return;
+    const to = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: tabs.length - 1 }[ev.key];
+    if (to == null) return;
+    ev.preventDefault();
+    tabs[(to + tabs.length) % tabs.length].focus(); // focusin does the selection
+  });
+}
+
+// find-in-page reveals a panel without a click; mirror that into the tablist.
+for (const key of Object.keys(TAB_IDS)) {
+  document.getElementById(TAB_IDS[key].panel)
+    .addEventListener('beforematch', () => switchTab(key));
+}
+
+// WEB-01/B fallback: where native focusgroup is missing (Firefox/Safari today),
+// install Up/Down/Home/End on the user menu and set the menu roles the native
+// focusgroup would have inferred. Never installed alongside native focusgroup.
+if (!('focusGroup' in HTMLElement.prototype)) {
+  document.querySelectorAll('[focusgroup~="menu"]').forEach(group => {
+    group.setAttribute('role', 'menu');
+    group.querySelectorAll('button:not([role]), a:not([role])').forEach(item => {
+      item.setAttribute('role', 'menuitem');
+    });
+    group.addEventListener('keydown', event => {
+      if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+      const items = [...group.querySelectorAll('button, a')]
+        .filter(item => item.closest('[focusgroup]') === group)
+        .filter(item => !item.disabled && item.getAttribute('aria-disabled') !== 'true');
+      const current = items.indexOf(document.activeElement);
+      if (current < 0) return;
+      const next = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1 :
+        (current + (event.key === 'ArrowUp' ? -1 : 1) + items.length) % items.length;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      items[next].focus({ preventScroll: true });
+    }, true);
+  });
 }
 
 // ---------- Cluster nodes ----------
@@ -1436,10 +1651,10 @@ function renderNodes() {
       <tr>
         <td>
           <div class="name-cell-inner">
-            <span class="name-cell" title="${n.name}">${n.name}</span>
-            <svg class="octicon" width="12" height="12" style="fill:${readyDot}" aria-label="${n.status}"><use href="#octicon-check-circle"/></svg>
+            <span class="name-cell" title="${esc(n.name)}">${esc(n.name)}</span>
+            <svg class="octicon" width="12" height="12" style="fill:${readyDot}" aria-label="${esc(n.status)}"><use href="#octicon-check-circle"/></svg>
           </div>
-          <span class="node-role">${roles}</span>
+          <span class="node-role">${esc(roles)}</span>
         </td>
         <td class="res-cell">${hasCpu ? resBar(n.cpuUsedM, n.cpuTotalM, n.cpuUsedDisp, n.cpuTotalDisp, 'millicores') : '<div class="res-label">—</div>'}</td>
         <td class="res-cell">${hasMem ? resBar(n.memUsedB, n.memTotalB, n.memUsedDisp, n.memTotalDisp, 'RAM') : '<div class="res-label">—</div>'}</td>
@@ -1455,49 +1670,76 @@ async function fetchNodes() {
     document.getElementById('nodesBody').innerHTML =
       `<tr><td colspan="3" class="empty-state">
         <svg class="octicon" width="32" height="32"><use href="#octicon-alert"/></svg>
-        <div>Failed to load nodes: ${err.message}</div>
+        <div>Failed to load nodes: ${esc(err.message)}</div>
       </td></tr>`;
   }
 }
 
-function toggleUserMenu() {
+// WEB-01/B: the user menu is a popover opened by the Invoker Commands API
+// (commandfor/command on the trigger). Light dismiss, Esc, outside click and
+// focus return are native; we only mirror the state into aria-expanded and
+// position the menu from script where CSS anchor positioning is missing.
+function closeUserMenu() {
+  const menu = document.getElementById('userMenu');
+  if (menu && menu.matches(':popover-open')) menu.hidePopover();
+}
+(function initUserMenu() {
   const menu = document.getElementById('userMenu');
   const btn = document.getElementById('userMenuBtn');
-  const open = menu.classList.toggle('open');
-  if (btn) btn.setAttribute('aria-expanded', open ? 'true' : 'false');
-}
-// Close the user menu (and reset its expanded state) from anywhere.
-function closeUserMenu() {
-  document.getElementById('userMenu').classList.remove('open');
-  const btn = document.getElementById('userMenuBtn');
-  if (btn) btn.setAttribute('aria-expanded', 'false');
-}
-document.addEventListener('click', e => { if (!e.target.closest('.user-menu-wrap')) closeUserMenu(); });
+  if (!menu || !btn) return;
+  menu.addEventListener('toggle', (e) => {
+    const open = e.newState === 'open';
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    // JS fallback placement where CSS Anchor Positioning is unavailable, so
+    // the menu never falls back to the UA's centered viewport placement.
+    if (open && !CSS.supports('position-area', 'block-end')) {
+      const r = btn.getBoundingClientRect();
+      menu.style.position = 'fixed';
+      menu.style.left = Math.max(8, Math.min(r.left, innerWidth - menu.offsetWidth - 8)) + 'px';
+      menu.style.top = (r.bottom + 4) + 'px';
+    }
+  });
+  // Pointer-hovering an item focuses it so hover and focus are one item, and
+  // ArrowDown on the trigger opens + enters the menu (menu pattern basics for
+  // engines without native focusgroup; harmless where focusgroup exists).
+  menu.addEventListener('pointermove', (e) => {
+    const item = e.target.closest('.user-menu-item');
+    if (item) item.focus({ preventScroll: true });
+  });
+  btn.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown' && !menu.matches(':popover-open')) {
+      e.preventDefault();
+      btn.click();                       // the invoker is the only open path
+      menu.querySelector('.user-menu-item')?.focus({ preventScroll: true });
+    }
+  });
+})();
 
 function closeSettingsModal(id) {
-  document.getElementById(id).classList.remove('open');
-  document.getElementById('userMenu').classList.remove('open');
+  const dlg = document.getElementById(id);
+  if (dlg.open) dlg.close();
 }
 
-// UX-15: in-app Help modal (replaces the old placeholder Help/Docs link).
+// UX-15: in-app Help dialog. WEB-01/B: native <dialog> -- showModal() provides
+// light dismiss (closedby="any"), Esc and focus return; no custom listeners.
 function openHelpModal() {
-  document.getElementById('userMenu').classList.remove('open');
-  document.getElementById('helpModal').classList.add('open');
+  closeUserMenu();
+  document.getElementById('helpModal').showModal();
 }
 function closeHelpModal() {
-  document.getElementById('helpModal').classList.remove('open');
+  const dlg = document.getElementById('helpModal');
+  if (dlg.open) dlg.close();
 }
-// Overlay click + Escape close the Help modal.
-document.getElementById('helpModal').addEventListener('click', e => { if (e.target === e.currentTarget) closeHelpModal(); });
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.getElementById('helpModal').classList.contains('open')) closeHelpModal(); });
 
 async function openSSHKeyModal() {
-  document.getElementById('userMenu').classList.remove('open');
+  closeUserMenu();
   try {
     const data = await api('api/user-settings');
     document.getElementById('sshKeyInput').value = data['ssh-public-key'] || '';
   } catch { document.getElementById('sshKeyInput').value = ''; }
-  document.getElementById('sshKeyModal').classList.add('open');
+  const inline = document.getElementById('sshKeyError');
+  inline.hidden = true; inline.textContent = '';
+  document.getElementById('sshKeyModal').showModal();
 }
 
 // UX-12: copy the current SSH public key to the clipboard (it is public, so this
@@ -1523,10 +1765,15 @@ async function copySSHKey() {
 
 async function saveSSHKey() {
   const key = document.getElementById('sshKeyInput').value.trim();
+  const inline = document.getElementById('sshKeyError');
   try {
     await api('api/user-settings', { method: 'PUT', body: JSON.stringify({'ssh-public-key': key}) });
     closeSettingsModal('sshKeyModal');
-  } catch (err) { showToast('Failed to save: ' + err.message, { variant: 'error' }); }
+  } catch (err) {
+    inline.textContent = 'Failed to save: ' + err.message;
+    inline.hidden = false;
+    showToast('Failed to save: ' + err.message, { variant: 'error' });
+  }
 }
 
 // UX-11: dynamic key/value token rows. Each row is an <input name> + <input value>
@@ -1559,14 +1806,16 @@ function addTokenRow(name, value) {
 }
 
 async function openTokensModal() {
-  document.getElementById('userMenu').classList.remove('open');
+  closeUserMenu();
   const container = document.getElementById('tokenRows');
   container.innerHTML = '';
   let entries = [];
   try { entries = Object.entries(await api('api/tokens')); } catch { entries = []; }
   if (entries.length === 0) addTokenRow();          // at least one empty row
   else entries.forEach(([k, v]) => addTokenRow(k, v));
-  document.getElementById('tokensModal').classList.add('open');
+  const inline = document.getElementById('tokensError');
+  inline.hidden = true; inline.textContent = '';
+  document.getElementById('tokensModal').showModal();
 }
 
 // Collect the visible rows into a map, validating keys. Returns { tokens } or
@@ -1575,29 +1824,46 @@ function collectTokens() {
   const rows = document.querySelectorAll('#tokenRows .token-row');
   const tokens = {};
   const seen = new Set();
+  const notes = [];                                // keys whose value was cleaned
   for (const row of rows) {
     const inputs = row.querySelectorAll('input');
     const k = inputs[0].value.trim();
-    const v = inputs[1].value.trim();
-    if (!k && !v) continue;                          // fully-empty row is ignored
+    const rawV = inputs[1].value.trim();
+    if (!k && !rawV) continue;                       // fully-empty row is ignored
     if (!k) throw new Error('Every token needs a name.');
     if (!TOKEN_KEY_RE.test(k)) throw new Error(`"${k}" is not a valid name (use A-Z, 0-9, _).`);
     if (seen.has(k)) throw new Error(`Duplicate token name "${k}".`);
+    // Tokens are single-line API credentials (PATs, base64 blobs) - whitespace
+    // is never intended, it comes from wrapping/bad pastes. Strip it (and tell
+    // the user via a note) instead of rejecting: values saved before this rule
+    // may already contain spaces, and rejecting would lock Save on old data.
+    const v = rawV.replace(/\s+/g, '');
+    if (v !== rawV) notes.push(k);
     if (!v) throw new Error(`Token "${k}" needs a value.`);
     seen.add(k);
     tokens[k] = v;
   }
-  return tokens;
+  return { tokens, cleaned: notes };
 }
 
 async function saveTokens() {
-  let tokens;
-  try { tokens = collectTokens(); }
-  catch (err) { showToast(err.message, { variant: 'error' }); return; }
+  const inline = document.getElementById('tokensError');
+  const showErr = (msg) => {
+    inline.textContent = msg;
+    inline.hidden = false;
+    showToast(msg, { variant: 'error' });
+  };
+  let collected;
+  try { collected = collectTokens(); }
+  catch (err) { showErr(err.message); return; }
+  inline.hidden = true;
   try {
-    await api('api/tokens', { method: 'PUT', body: JSON.stringify(tokens) });
+    await api('api/tokens', { method: 'PUT', body: JSON.stringify(collected.tokens) });
+    if (collected.cleaned.length) {
+      showToast(`Removed whitespace from: ${collected.cleaned.join(', ')}`, { variant: 'info' });
+    }
     closeSettingsModal('tokensModal');
-  } catch (err) { showToast('Failed to save: ' + err.message, { variant: 'error' }); }
+  } catch (err) { showErr('Failed to save: ' + err.message); }
 }
 
 // Apply the safe default (dark, basic) now that all top-level `let` declarations
@@ -1627,64 +1893,11 @@ function startPolling() {
 
 startPolling();
 
-// ─── UX-10: modal focus management ──────────────────────────────────────────
-// A single global focus trap that works for every modal, regardless of which
-// function opened it: a MutationObserver watches the .open class on all
-// .modal-overlay elements, focuses the first control on open (saving the prior
-// focus), traps Tab within the dialog, and restores focus on close.
-(function initFocusTrap() {
-  const FOCUSABLE = 'a[href],button:not([disabled]),textarea:not([disabled]),input:not([disabled]),select:not([disabled]),[tabindex]:not([tabindex="-1"])';
-  let trapEl = null;            // the currently open dialog we are trapping
-  let lastFocused = null;       // element focused before the dialog opened
-
-  function focusablesIn(el) {
-    return Array.from(el.querySelectorAll(FOCUSABLE))
-      .filter(e => e.offsetParent !== null || e === document.activeElement);
-  }
-
-  function onKeydown(e) {
-    if (!trapEl) return;
-    if (e.key !== 'Tab') return;
-    const items = focusablesIn(trapEl);
-    if (items.length === 0) { e.preventDefault(); return; }
-    const first = items[0], last = items[items.length - 1];
-    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
-    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
-    else if (!trapEl.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
-  }
-
-  function onOpen(modal) {
-    if (trapEl === modal) return;
-    trapEl = modal;
-    lastFocused = document.activeElement;
-    // Defer one frame so the dialog is laid out, then focus its first control
-    // (skip destructive OK buttons where the opener already chose focus).
-    requestAnimationFrame(() => {
-      if (trapEl !== modal) return;
-      if (modal.contains(document.activeElement)) return; // opener already focused something
-      const items = focusablesIn(modal);
-      if (items.length) items[0].focus();
-    });
-  }
-
-  function onClose(modal) {
-    if (trapEl !== modal) return;
-    trapEl = null;
-    if (lastFocused && document.contains(lastFocused)) {
-      try { lastFocused.focus(); } catch (e) {}
-    }
-    lastFocused = null;
-  }
-
-  document.querySelectorAll('.modal-overlay').forEach(modal => {
-    new MutationObserver(() => {
-      if (modal.classList.contains('open')) onOpen(modal);
-      else onClose(modal);
-    }).observe(modal, { attributes: true, attributeFilter: ['class'] });
-  });
-
-  document.addEventListener('keydown', onKeydown, true);
-})();
+// ─── UX-10 / WEB-01-B: dialog focus management ─────────────────────────────
+// The hand-rolled focus trap, MutationObserver, Escape listeners and
+// lastFocused restore are GONE: <dialog>.showModal() provides focus
+// containment, inert background, Esc handling and focus restore natively,
+// and [popover] does the same for the user menu.
 
 // Logout link: point to <app-base-path>/logout (e.g. /u/user1/logout).
 // The base is the document's directory (path up to and including the last '/'),

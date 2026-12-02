@@ -1,6 +1,8 @@
 # Issues — index & priority matrix
 
 > **Status (2026-11-10): all UX issues resolved — 31 issues FIXED/RESOLVED, 0 open.**
+> **Update (2026-12-02):** one new open item — **WEB-01** front-end modern-web audit
+> (16 findings, 7 batches). See `WEB-01-modern-web-audit.md`.
 > The priority matrix below is the *original* Severity × Effort planning snapshot;
 > the per-issue table further down carries the live ✅ FIXED / 🔴 OPEN status.
 
@@ -84,6 +86,16 @@ Each issue is a single markdown file in this directory, capturing **type**, **su
 | UX-16 | Delete confirmation lacks detail / no preview | Medium | Low | ✅ FIXED + deployed + browser-verified (type-to-confirm + resource preview, 2026-11-10) |
 | UX-17 | Single theme-toggle semantics unclear | Low | Low | ✅ FIXED + deployed + browser-verified (state icon + title, 2026-11-10) |
 | UX-18 | Table rows hide detail (no tooltip/expand) | Low | Medium | ✅ FIXED + deployed + browser-verified (expandable pod/IP/phase detail, 2026-11-10) |
+
+### Front-end modernization (WEB)
+| ID | Title | Severity | Effort | Status |
+|---|---|---|---|---|
+| WEB-01 | Hand-rolled UI primitives vs. platform equivalents (16 findings, batches A–G) | High | Medium | 🟡 A/B/C done; D–G pending (2026-12-02) |
+
+Batches: **A** escaping + event delegation · **B** native `<dialog>`/popover menu/hint tooltips
+· **C** tabpanel semantics + keyboard · **D** reduced motion + system dark mode + contrast
+· **E** tables/log view/forms/layout · **F** drop the `@primer/css@latest` CDN · **G** status page.
+Suggested order A → C → B → D → E → F → G.
 
 ## Cluster / infrastructure
 | ID | Title | Severity | Effort | Status |

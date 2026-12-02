@@ -786,11 +786,20 @@ func (c *k8sClient) handleTokens(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
-		// Return only token entries (keys starting with "token.")
+		// Return only token entries (keys starting with "token.") with the
+		// storage prefix STRIPPED: PUT accepts bare env-var-style names, so GET
+		// must echo the same shape or the edit form pre-fills invalid keys
+		// ("token.GITHUB_TOKEN") and saving always fails key validation.
+		// Repeatedly strip to heal legacy doubled prefixes (token.token.X),
+		// which this mismatch created before it was fixed.
 		tokens := map[string]string{}
 		for k, v := range data {
 			if strings.HasPrefix(k, "token.") {
-				tokens[k] = v
+				base := strings.TrimPrefix(k, "token.")
+				for strings.HasPrefix(base, "token.") {
+					base = strings.TrimPrefix(base, "token.")
+				}
+				tokens[base] = v
 			}
 		}
 		w.Header().Set("Content-Type", "application/json")
@@ -800,6 +809,21 @@ func (c *k8sClient) handleTokens(w http.ResponseWriter, r *http.Request) {
 		if err := json.NewDecoder(r.Body).Decode(&tokens); err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
+		}
+		// Server-side mirror of the frontend TOKEN_KEY_RE. Tokens become env
+		// var names in generated workloads, so reject anything else here too;
+		// the UI validation alone can be bypassed by any authenticated caller.
+		for k := range tokens {
+			if !isValidTokenKey(k) {
+				http.Error(w, "\""+k+"\" is not a valid token name (use A-Z, a-z, 0-9, _).", http.StatusBadRequest)
+				return
+			}
+			// Tokens are single-line API credentials; embedded whitespace means a
+			// bad paste and silently breaks consumers (env vars, curl -H).
+			if strings.ContainsAny(tokens[k], " \t\n\r") {
+				http.Error(w, "Token \""+k+"\" value contains whitespace.", http.StatusBadRequest)
+				return
+			}
 		}
 		// Merge into user-settings with "token." prefix
 		data := map[string]string{}
@@ -833,6 +857,27 @@ func (c *k8sClient) handleTokens(w http.ResponseWriter, r *http.Request) {
 	default:
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 	}
+}
+
+// isValidTokenKey mirrors the frontend TOKEN_KEY_RE: [A-Za-z_][A-Za-z0-9_]*.
+// Token keys are consumed as environment variable names, so anything else
+// (spaces, dots, dashes, leading digits) is rejected at the API boundary.
+func isValidTokenKey(k string) bool {
+	if k == "" {
+		return false
+	}
+	for i := 0; i < len(k); i++ {
+		c := k[i]
+		letterOrUnderscore := c == '_' || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+		digit := c >= '0' && c <= '9'
+		if !letterOrUnderscore && !digit {
+			return false
+		}
+		if i == 0 && digit {
+			return false
+		}
+	}
+	return true
 }
 
 func (c *k8sClient) streamLogs(w http.ResponseWriter, r *http.Request, podName, containerName string) {
@@ -1199,6 +1244,11 @@ func (c *k8sClient) handleIndex(w http.ResponseWriter, r *http.Request) {
 	// Serve the UI embedded at build time (see webFS above).
 	b, err := webFS.ReadFile("web/index.html")
 	if err == nil {
+		// Revalidate every load: this SPA ships as one embedded file and we
+		// iterate fast; a heuristically cached copy would run stale JS against
+		// the new API (observed: old validation rules "allowing" bad token
+		// names because the cached page predates them).
+		w.Header().Set("Cache-Control", "no-cache")
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Write(b)
 		return

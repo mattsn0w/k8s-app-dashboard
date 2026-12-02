@@ -38,3 +38,23 @@ The tokens modal still renders exactly 3 hardcoded rows (`tokenKey0/1/2`); no ad
   of silently saving a malformed map.
 - Verified live: add/remove adjust row counts; invalid (`1BAD`) and duplicate keys rejected.
 - 10 new unit tests (validation matrix + source wiring).
+
+## Production regression found 2026-12-02 (fixed same day)
+
+**Token save always failed for users with saved tokens.** `handleTokens GET`
+returned the *storage* keys (`token.GITHUB_TOKEN`) while `PUT` expected bare
+names, so the edit form pre-filled `token.GITHUB_TOKEN`, and the UX-11 key
+validator (correctly) rejected it on save: `"token.GITHUB_TOKEN" is not a
+valid name`. Users who retyped around it earlier produced doubled storage keys
+(`token.token.ARTIFACTORY_PAT`, observed live).
+
+Fixes:
+- Backend `handleTokens GET` now strips the `token.` prefix (repeatedly, to
+  heal legacy doubled keys in place on the next save).
+- Backend `PUT` now validates names server-side (`isValidTokenKey`, mirrors
+  the frontend `TOKEN_KEY_RE`) - UI-only validation was bypassable.
+- Stale legacy `token.*` keys are garbage-collected on the next successful
+  save (existing delete-stale loop already handles them once names match).
+- Tests: `TestHandleTokens_GET_StripsPrefixAndHealsDoubles`,
+  `TestHandleTokens_PUT_RejectsInvalidNames`,
+  `TestHandleTokens_PUT_RoundTripAndLegacyCleanup`, `TestIsValidTokenKey`.

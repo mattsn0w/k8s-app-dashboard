@@ -120,7 +120,13 @@ function safeWorkloadURL(u) {
 let passed = 0;
 let failed = 0;
 
-function assert(cond, msg) {
+function assert(a, b) {
+  // Accept both call orders used across this file: (cond, msg) and (msg, cond).
+  // Without this, every (msg, cond) call passed VACUOUSLY (a non-empty string is
+  // always truthy), silently disabling the whole regex-guard layer.
+  let cond, msg;
+  if (typeof a === 'string' && typeof b !== 'string') { msg = a; cond = b; }
+  else { cond = a; msg = b; }
   if (cond) {
     passed++;
   } else {
@@ -629,8 +635,8 @@ assert('filename truncates to 80 chars', sanitizeName('x'.repeat(200)).length ==
 const htmlSrc = require('fs').readFileSync(__dirname + '/index.html', 'utf8');
 assert('downloadLogView sanitizes the filename',
   /base\.replace\(\/\[\^a-zA-Z0-9\._-\]\+\/g, '_'\)/.test(htmlSrc));
-assert('Copy button is wired', /onclick="copyLogView\(\)"/.test(htmlSrc));
-assert('Download button is wired', /onclick="downloadLogView\(\)"/.test(htmlSrc));
+assert('Copy button is wired', /data-action="copy-log"/.test(htmlSrc));
+assert('Download button is wired', /data-action="download-log"/.test(htmlSrc));
 assert('copy uses navigator.clipboard.writeText',
   /navigator\.clipboard\.writeText/.test(htmlSrc));
 assert('download creates a Blob + object URL',
@@ -694,13 +700,14 @@ const html15 = require('fs').readFileSync(__dirname + '/index.html', 'utf8');
 assert('UX-15: placeholder example.co.slakin.net link removed',
   !/example\.co\.slakin/.test(html15));
 assert('UX-15: menu item opens the in-app help modal',
-  /onclick="openHelpModal\(\)"/.test(html15));
+  /data-action="open-help"/.test(html15));
 assert('UX-15: helpModal markup present', /id="helpModal"/.test(html15));
 assert('UX-15: help modal documents workload-url annotation',
   /workload-url/.test(html15));
-assert('UX-15: openHelpModal adds .open, closeHelpModal removes it',
-  /function openHelpModal\(\)[\s\S]*helpModal'\)\.classList\.add\('open'\)/.test(html15)
-    && /function closeHelpModal\(\)[\s\S]*helpModal'\)\.classList\.remove\('open'\)/.test(html15));
+// WEB-01/B: the Help dialog is native; open/close go through the dialog API.
+assert('UX-15: openHelpModal calls showModal, closeHelpModal calls close',
+  /function openHelpModal\(\)[\s\S]*helpModal'\)\.showModal\(\)/.test(html15)
+    && /function closeHelpModal\(\)[\s\S]*dlg\.close\(\)/.test(html15));
 
 // ─── UX-06: poll pauses when the tab is hidden ──────────────────────────────
 console.log('\n=== UX-06 background polling gate ===');
@@ -722,8 +729,8 @@ const html07 = require('fs').readFileSync(__dirname + '/index.html', 'utf8');
 assert('UX-07: error banner element exists above the table',
   /id="deploymentsError"[^>]*role="alert"/.test(html07));
 assert('UX-07: banner has a Retry button that re-fetches',
-  /onclick="fetchDeployments\(\)"/.test(html07));
-assert('UX-07: banner has a dismiss control', /onclick="hideDeploymentsError\(\)"/.test(html07));
+  /data-action="refresh-deployments"/.test(html07));
+assert('UX-07: banner has a dismiss control', /data-action="dismiss-error"/.test(html07));
 assert('UX-07: showDeploymentsError reveals the banner',
   /function showDeploymentsError[\s\S]*el\.hidden = false/.test(html07));
 assert('UX-07: fetch success hides the banner',
@@ -737,43 +744,49 @@ console.log('\n=== UX-11 token editor ===');
 // Mirror of the pure collectTokens rule (name/value/dup/validation).
 const TOKEN_KEY_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
 function validateTokenRows(rows) {
-  const tokens = {}; const seen = new Set();
+  const tokens = {}; const seen = new Set(); const cleaned = [];
   for (const [kRaw, vRaw] of rows) {
-    const k = kRaw.trim(); const v = vRaw.trim();
-    if (!k && !v) continue;
+    const k = kRaw.trim(); const rawV = vRaw.trim();
+    if (!k && !rawV) continue;
     if (!k) throw new Error('missing-name');
     if (!TOKEN_KEY_RE.test(k)) throw new Error('bad-name');
     if (seen.has(k)) throw new Error('duplicate');
+    const v = rawV.replace(/\s+/g, '');            // whitespace stripped, not rejected
+    if (v !== rawV) cleaned.push(k);
     if (!v) throw new Error('missing-value');
     seen.add(k); tokens[k] = v;
   }
-  return tokens;
+  return { tokens, cleaned };
 }
 function expectErr(fn, msg) { try { fn(); return 'NO-THROW'; } catch (e) { return e.message; } }
 
 assert('valid env-var keys accepted',
-  JSON.stringify(validateTokenRows([['GITHUB_TOKEN','abc']])) === '{"GITHUB_TOKEN":"abc"}');
-assert('empty rows ignored', JSON.stringify(validateTokenRows([['','']])) === '{}');
+  JSON.stringify(validateTokenRows([['GITHUB_TOKEN','abc']]).tokens) === '{"GITHUB_TOKEN":"abc"}');
+assert('empty rows ignored', JSON.stringify(validateTokenRows([['','']]).tokens) === '{}');
+assert('internal whitespace stripped from values (old dirty data stays saveable)',
+  validateTokenRows([['K','abc def']]).tokens.K === 'abcdef'
+  && validateTokenRows([['K','abc def']]).cleaned.join() === 'K');
+assert('clean values report no cleaning', validateTokenRows([['K','abc']]).cleaned.length === 0);
 assert('leading digit rejected', expectErr(()=>validateTokenRows([['1KEY','v']]), '') === 'bad-name');
 assert('space/hyphen rejected', expectErr(()=>validateTokenRows([['MY-KEY','v']]), '') === 'bad-name');
-assert('lowercase allowed (lenient)', validateTokenRows([['my_key','v']]).my_key === 'v');
+assert('lowercase allowed (lenient)', validateTokenRows([['my_key','v']]).tokens.my_key === 'v');
 assert('value required when name present', expectErr(()=>validateTokenRows([['KEY','']]), '') === 'missing-value');
 assert('name required when value present', expectErr(()=>validateTokenRows([['','v']]), '') === 'missing-name');
 assert('duplicate key rejected', expectErr(()=>validateTokenRows([['K','a'],['K','b']]), '') === 'duplicate');
 assert('multiple distinct tokens collected',
-  Object.keys(validateTokenRows([['A','1'],['B','2'],['','']])).length === 2);
+  Object.keys(validateTokenRows([['A','1'],['B','2'],['','']]).tokens).length === 2);
 
 const html11 = require('fs').readFileSync(__dirname + '/index.html', 'utf8');
 assert('UX-11: fixed tokenKey0/1/2 rows removed', !/id="tokenKey0"/.test(html11));
 assert('UX-11: dynamic container + Add button present',
-  /id="tokenRows"/.test(html11) && /onclick="addTokenRow\(\)"/.test(html11));
-assert('UX-11: remove button per row', /onclick|\.onclick[\s\S]*row\.remove\(\)/.test(html11));
-assert('UX-11: save validates via collectTokens', /tokens = collectTokens\(\)/.test(html11));
+  /id="tokenRows"/.test(html11) && /data-action="add-token-row"/.test(html11));
+assert('UX-11: remove button per row', /\.onclick[\s\S]*row\.remove\(\)/.test(html11));
+assert('UX-11: save validates via collectTokens', /collected = collectTokens\(\)/.test(html11));
 
 // ─── UX-12: copy the SSH public key ─────────────────────────────────────────
 console.log('\n=== UX-12 SSH key copy ===');
 const html12 = require('fs').readFileSync(__dirname + '/index.html', 'utf8');
-assert('UX-12: Copy button present in SSH modal', /onclick="copySSHKey\(\)"/.test(html12));
+assert('UX-12: Copy button present in SSH modal', /data-action="copy-ssh-key"/.test(html12));
 assert('UX-12: copySSHKey copies the sshKeyInput value',
   /function copySSHKey\(\)[\s\S]*sshKeyInput'\)\.value/.test(html12));
 assert('UX-12: copySSHKey empty -> info toast (not an error)',
@@ -788,9 +801,9 @@ assert('dark theme shows moon icon', themeIconFor(false) === 'moon');
 const html17 = require('fs').readFileSync(__dirname + '/index.html', 'utf8');
 assert('UX-17: setTheme renders sun/moon by CURRENT theme',
   /isLight \? 'sun' : 'moon'/.test(html17));
-assert('UX-17: theme menu item has a title',
-  /id="themeMenuItem"[^>]*title="Toggle light \/ dark theme"/.test(html17)
-   || /title="Toggle light \/ dark theme"[^>]*id="themeMenuItem"/.test(html17));
+// WEB-01/B: state lives in the icon + label themselves; no title tooltip.
+assert('UX-17: theme menu item carries no title (state is in icon+label)',
+  !/id="themeMenuItem"[^>]*title=/.test(html17));
 assert('UX-17: theme item exposes data-state for inspection',
   /item\.dataset\.theme = theme/.test(html17));
 
@@ -811,27 +824,24 @@ assert('UX-13: wait cursor rule exists', /body\.busy\{cursor:wait\}/.test(html13
 
 // ─── UX-14 / UX-18: expandable row detail (per-container + pod info) ────────
 console.log('\n=== UX-14/UX-18 row detail ===');
-// Mirror of buildRowDetailHTML (kept behavior-identical to web/index.html).
-function buildRowDetailHTML_m(pods) {
-  if (!pods || pods.length === 0) return '<span class="detail-empty">No pods found for this deployment.</span>';
-  return pods.map(p => {
-    const statuses = (p.containerStatuses && p.containerStatuses.length)
-      ? p.containerStatuses
-      : (p.containers || []).map(n => ({ name: n, ready: p.ready, restartCount: 0 }));
-    const dots = statuses.map(c => {
-      const cls = c.ready ? 'dot-ok' : 'dot-bad';
-      const title = `${c.name}: ${c.ready ? 'ready' : 'not ready'}` +
-        (c.restartCount ? ` (${c.restartCount} restart${c.restartCount === 1 ? '' : 's'})` : '');
-      return `<span class="ctr-dot ${cls}" title="${title}" aria-label="${title}"></span>` +
-        `<span class="ctr-name">${c.name}</span>` + (c.restartCount ? `<span class="ctr-restarts">${c.restartCount}\u21bb</span>` : '');
-    }).join('');
-    const phase = p.phase || (p.ready ? 'Running' : 'Unknown');
-    const phaseCls = p.ready ? 'success' : 'warn';
-    return `<div class="detail-pod"><div class="detail-pod-head"><span class="pod-name">${p.name}</span>`
-      + `<span class="status-badge ${phaseCls}">${phase}</span>${p.podIP ? `<span class="pod-ip">${p.podIP}</span>` : ''}</div>`
-      + `<div class="detail-containers">${dots}</div></div>`;
-  }).join('');
+// WEB-01: load the real esc() + buildRowDetailHTML() out of index.html instead
+// of mirroring them, so the assertions test shipped code and cannot drift.
+function extractFns(names) {
+  const html = require('fs').readFileSync(__dirname + '/index.html', 'utf8');
+  const parts = names.map(name => {
+    const at = html.indexOf('function ' + name + '(');
+    if (at < 0) throw new Error('function not found in index.html: ' + name);
+    let i = html.indexOf('{', at), depth = 0;
+    for (; i < html.length; i++) {
+      if (html[i] === '{') depth++;
+      else if (html[i] === '}' && --depth === 0) { i++; break; }
+    }
+    return html.slice(at, i);
+  });
+  return new Function(parts.join('\n') + '\nreturn {' + names.join(',') + '};')();
 }
+const { esc, buildRowDetailHTML } = extractFns(['esc', 'buildRowDetailHTML']);
+const buildRowDetailHTML_m = buildRowDetailHTML;
 const m1 = buildRowDetailHTML_m([]);
 assert('empty pods -> empty-state message', /No pods found/.test(m1));
 assert('null pods -> empty-state message', /No pods found/.test(buildRowDetailHTML_m(null)));
@@ -854,7 +864,7 @@ assert('fallback pod not ready -> warn + Unknown', /status-badge warn">Unknown/.
 
 const html14 = require('fs').readFileSync(__dirname + '/index.html', 'utf8');
 assert('UX-14/18: chevron expander button present in row template',
-  /onclick="toggleRowDetail\('/.test(html14) && /aria-expanded=/.test(html14));
+  /data-action="toggle-detail"/.test(html14) && /aria-expanded=/.test(html14));
 assert('UX-14/18: expanded state survives re-render (Set)', /const expandedRows = new Set\(\)/.test(html14));
 assert('UX-14/18: detail row rendered when expanded', /detail-row.*data-detail-for/.test(html14));
 assert('chevron icons added to sprite', /id="octicon-chevron-right"/.test(html14) && /id="octicon-chevron-down"/.test(html14));
@@ -884,47 +894,226 @@ const html10 = require('fs').readFileSync(__dirname + '/index.html', 'utf8');
 assert('UX-10: toggle is role=switch', /class="toggle[^"]*" role="switch"/.test(html10));
 assert('UX-10: toggle exposes aria-checked', /role="switch"[^>]*aria-checked=/.test(html10));
 assert('UX-10: toggle is focusable (tabindex)', /role="switch"[^>]*tabindex=/.test(html10));
-assert('UX-10: toggle has a contextual aria-label', /aria-label="\$\{d\.running \? 'Stop' : 'Start'\} \$\{d\.name\}"/.test(html10));
-assert('UX-10: toggle handles keyboard (Space/Enter)', /function toggleKey\(ev, name, run\)/.test(html10) && /onkeydown=.*toggleKey/.test(html10));
-// toggleKey only activates on Space/Enter.
-function toggleKeyFires(key){ return key === ' ' || key === 'Enter'; }
+assert('UX-10: toggle has a contextual aria-label', /aria-label="\$\{d\.running \? 'Stop' : 'Start'\} \$\{esc\(d\.name\)\}"/.test(html10));
+assert('UX-10: toggle handles keyboard (Space/Enter) via the delegated keydown listener',
+  /document\.addEventListener\('keydown'[\s\S]*ev\.key !== ' ' && ev\.key !== 'Enter'[\s\S]*data-action="toggle-deployment"/.test(html10));
+// The delegated keydown handler only activates on Space/Enter.
+function toggleKeyFires(key){ return key === ' ' || key === 'Enter' || key === 'Spacebar'; }
 assert('Space activates switch', toggleKeyFires(' ') === true);
 assert('Enter activates switch', toggleKeyFires('Enter') === true);
 assert('other keys ignored', toggleKeyFires('a') === false);
 
 // Icon-only action buttons carry contextual accessible names.
-assert('logs button labelled with deployment', /aria-label="View logs for \$\{d\.name\}"/.test(html10));
-assert('terminate button labelled with deployment', /aria-label="Terminate pods for \$\{d\.name\}"/.test(html10));
-assert('delete button labelled with deployment', /aria-label="Delete deployment \$\{d\.name\}"/.test(html10));
-assert('job log button labelled', /aria-label="View output for job \$\{j\.name\}"/.test(html10));
+assert('logs button labelled with deployment', /aria-label="View logs for \$\{esc\(d\.name\)\}"/.test(html10));
+assert('terminate button labelled with deployment', /aria-label="Terminate pods for \$\{esc\(d\.name\)\}"/.test(html10));
+assert('delete button labelled with deployment', /aria-label="Delete deployment \$\{esc\(d\.name\)\}"/.test(html10));
+assert('job log button labelled', /aria-label="View output for job \$\{esc\(j\.name\)\}"/.test(html10));
 
 // Every modal-close button has an accessible name.
-const closeTags = html10.match(/<button class="modal-close"[^>]*>/g) || [];
+const closeTags = html10.match(/<button[^>]*class="modal-close"[^>]*>/g) || [];
 assert('modal-close buttons exist', closeTags.length >= 5);
 assert('every modal-close button has aria-label', closeTags.every(t => /aria-label=/.test(t)));
 
-// Dialog semantics on overlays.
-assert('logModal is a labelled dialog', /id="logModal" role="dialog" aria-modal="true"/.test(html10));
-assert('confirm + help + ssh + tokens are dialogs',
-  /id="confirmModal" role="dialog" aria-modal="true"/.test(html10)
-  && /id="helpModal" role="dialog" aria-modal="true"/.test(html10)
-  && /id="sshKeyModal" role="dialog" aria-modal="true"/.test(html10)
-  && /id="tokensModal" role="dialog" aria-modal="true"/.test(html10));
+// ─── WEB-01/B: native dialogs, popovers and hint tooltips ──────────────────
+const htmlW1B = require('fs').readFileSync(__dirname + '/index.html', 'utf8');
 
-// User menu exposes its popup state.
-assert('user menu button has aria-expanded + haspopup',
-  /id="userMenuBtn"[^>]*aria-haspopup="true"/.test(html10)
-  && /aria-expanded="false"/.test(html10));
-assert('toggleUserMenu keeps aria-expanded in sync',
-  /btn\.setAttribute\('aria-expanded', open \? 'true' : 'false'\)/.test(html10));
+// All five modals are native <dialog> elements; the overlay/div scaffolding
+// and ARIA dialog simulation are gone (the browser supplies them).
+for (const id of ['confirmModal', 'logModal', 'helpModal', 'sshKeyModal', 'tokensModal']) {
+  assert(`WEB-01/B: ${id} is a native <dialog> with closedby`,
+    new RegExp('<dialog[^>]*id="' + id + '"[^>]*closedby="(any|none)"').test(htmlW1B));
+}
+assert('WEB-01/B: no role="dialog"/aria-modal simulation remains',
+  !htmlW1B.includes('role="dialog"') && !htmlW1B.includes('aria-modal'));
+assert('WEB-01/B: no .modal-overlay elements remain',
+  !/<div class="modal-overlay"/.test(htmlW1B));
 
-// Global focus trap present.
-assert('UX-10: focus trap initialized', /function initFocusTrap\(\)/.test(html10));
-assert('UX-10: traps Tab within the dialog', /if \(e\.key !== 'Tab'\) return/.test(html10));
-assert('UX-10: restores focus to the prior element on close',
-  /lastFocused = document\.activeElement/.test(html10) && /lastFocused\.focus\(\)/.test(html10));
-assert('UX-10: watches .open on every overlay via MutationObserver',
-  /querySelectorAll\('\.modal-overlay'\)[\s\S]*MutationObserver/.test(html10));
+// Light-dismiss policy: the destructive confirm requires an explicit button;
+// everything else supports Esc + backdrop click.
+assert('WEB-01/B: confirm dialog is closedby="none" (explicit path only)',
+  /<dialog[^>]*id="confirmModal"[^>]*closedby="none"/.test(htmlW1B));
+assert('WEB-01/B: confirm dialog autofocuses the safe action (Cancel)',
+  /<dialog[^>]*id="confirmModal"[\s\S]*?id="confirmModalCancel"[^>]*autofocus/.test(htmlW1B));
+assert('WEB-01/B: log dialog is closedby="any"',
+  /<dialog[^>]*id="logModal"[^>]*closedby="any"/.test(htmlW1B));
+assert('WEB-01/B: closing the log dialog stops the stream',
+  /getElementById\('logModal'\)\.addEventListener\('close', \(\) => \{[\s\S]*?logStreamToken\+\+/.test(htmlW1B));
+assert('WEB-01/B: confirm close resolves false unless returnValue is ok',
+  /confirmModal'[\s\S]*?addEventListener\('close'[\s\S]*?returnValue !== 'ok'[\s\S]*?_confirmResolve\(false\)/.test(htmlW1B));
+
+// Scroll containment per the dialog guide (page must not scroll behind modals).
+assert('WEB-01/B: dialog:modal + ::backdrop both trap scroll',
+  /dialog:modal\{overscroll-behavior:contain\}/.test(htmlW1B)
+  && /dialog::backdrop\{[^}]*overflow:hidden[^}]*overscroll-behavior:contain/.test(htmlW1B));
+
+// The hand-rolled focus trap is deleted, not merely unused.
+assert('WEB-01/B: focus trap + .open class plumbing removed',
+  !htmlW1B.includes('initFocusTrap')
+  && !/classList\.contains\('open'\)/.test(htmlW1B));
+assert('WEB-01/B: dialogs open through the dialog API',
+  /modal\.showModal\(\)/.test(htmlW1B)
+  && /helpModal'\)\.showModal\(\)/.test(htmlW1B)
+  && /sshKeyModal'\)\.showModal\(\)/.test(htmlW1B)
+  && /tokensModal'\)\.showModal\(\)/.test(htmlW1B));
+
+// User menu is a popover driven by Invoker Commands + focusgroup.
+assert('WEB-01/B: menu trigger uses commandfor/command instead of JS toggle',
+  /commandfor="userMenu"/.test(htmlW1B) && /command="toggle-popover"/.test(htmlW1B)
+  && !htmlW1B.includes('data-action="toggle-user-menu"')
+  && !htmlW1B.includes('function toggleUserMenu'));
+assert('WEB-01/B: menu is popover="auto" with focusgroup="menu nomemory"',
+  /id="userMenu"[^>]*popover="auto"/.test(htmlW1B)
+  && /focusgroup="menu nomemory"/.test(htmlW1B));
+assert('WEB-01/B: no hand-guessed menu roles (native focusgroup infers them)',
+  !htmlW1B.includes('role="menu"') && !htmlW1B.includes('role="menuitem"'));
+assert('WEB-01/B: aria-expanded mirrored from the toggle event',
+  /addEventListener\('toggle'[\s\S]*?aria-expanded', open \? 'true' : 'false'\)/.test(htmlW1B));
+assert('WEB-01/B: no document-level click-dismiss listener remains',
+  !/document\.addEventListener\('click', e => \{ if \(!e\.target\.closest\('\.user-menu-wrap'\)/.test(htmlW1B));
+assert('WEB-01/B: JS fallback placement when anchor positioning is missing',
+  /CSS\.supports\('position-area', 'block-end'\)/.test(htmlW1B));
+assert('WEB-01/B: focusgroup fallback installed only when native support is absent',
+  /if \(!\('focusGroup' in HTMLElement\.prototype\)\)/.test(htmlW1B));
+
+// Hint tooltip replaces the span-in-button pseudo-tooltip (clipped inside dialogs).
+assert('WEB-01/B: keygen help is popover="hint" opened by interestfor',
+  /popover="hint" role="tooltip" id="sshKeygenHelp"/.test(htmlW1B)
+  && /interestfor="sshKeygenHelp"/.test(htmlW1B)
+  && /aria-describedby="sshKeygenHelp"/.test(htmlW1B));
+assert('WEB-01/B: no hand-rolled span tooltip remains',
+  !htmlW1B.includes('<span class="tooltip">') && !htmlW1B.includes('.help-btn .tooltip{'));
+
+// Toast hardening: capped stack + pause while hovered/focused.
+assert('WEB-01/B: toast stack capped and timer pauses on hover/focus',
+  /TOAST_MAX = 4/.test(htmlW1B)
+  && /addEventListener\('pointerenter', pause\)/.test(htmlW1B)
+  && /addEventListener\('focusin', pause\)/.test(htmlW1B));
+
+// Toast layering - settled by MEASUREMENT in Chrome, not theory:
+//  - an open modal <dialog> paints above every in-page element (any z-index);
+//  - a top-layer popover (manual, or re-presented per toast) still renders
+//    UNDER the open dialog (backdrop dims it);
+//  - the only thing above a modal is another modal - and that second modal
+//    makes the first one INERT (form loses focus/typing) and steals focus.
+// Therefore: toasts stay a plain in-page live region for page-level actions,
+// and anything raised WHILE a dialog is open surfaces INSIDE the dialog.
+assert('WEB-01/B: toasts are a plain in-page aria-live region (no inert/focus side effects)',
+  /<div id="toastContainer" aria-live="polite"/.test(htmlW1B)
+  && !/toastLayer|getToastLayer/.test(htmlW1B)
+  && !/id="toastContainer"[^>]*popover/.test(htmlW1B));
+assert('WEB-01/B: token dialog surfaces errors inline (role=alert), not only as toast',
+  /id="tokensError" class="form-error" role="alert" hidden/.test(htmlW1B)
+  && /function saveTokens[\s\S]*?showErr = \(msg\) => \{[\s\S]*?inline\.textContent = msg[\s\S]*?inline\.hidden = false[\s\S]*?showToast/.test(htmlW1B));
+assert('WEB-01/B: SSH key dialog has the same inline error surface',
+  /id="sshKeyError" class="form-error" role="alert" hidden/.test(htmlW1B)
+  && /function saveSSHKey[\s\S]*?inline\.textContent = 'Failed to save: '[\s\S]*?inline\.hidden = false/.test(htmlW1B));
+assert('WEB-01/B: inline error is cleared when the dialog opens',
+  /function openTokensModal[\s\S]*?inline\.hidden = true; inline\.textContent = '';[\s\S]*?showModal/.test(htmlW1B));
+assert('WEB-01/B: token VALUES with whitespace are stripped client-side + server rejects raw',
+  /rawV\.replace\(\/\\s\+\/g, ''\)/.test(htmlW1B)
+  && /Removed whitespace from/.test(htmlW1B));
+// ─── WEB-01/A: cluster-controlled strings never reach HTML/JS unescaped ─────
+console.log('\n=== WEB-01/A escaping + delegation ===');
+const htmlW1 = require('fs').readFileSync(__dirname + '/index.html', 'utf8');
+// Copy of the shipped inline scripts with // comments stripped, so guard
+// assertions don't trip over the prose in code comments.
+const codeW1 = htmlW1.replace(/\/\/[^\n]*/g, '');
+
+assert('esc() escapes all five HTML-significant characters',
+  esc('&<>"\'') === '&amp;&lt;&gt;&quot;&#39;');
+assert('esc() leaves ordinary Kubernetes names alone', esc('nginx-7d9') === 'nginx-7d9');
+assert('esc() renders null/undefined as empty string', esc(null) === '' && esc(undefined) === '');
+assert('esc() accepts numbers (restart counts)', esc(3) === '3');
+
+const evil = 'x"><img src=x onerror=alert(1)>';
+const dHtml = buildRowDetailHTML([
+  { name: evil, ready: true, containers: [evil], podIP: evil, phase: evil },
+  { name: 'plain', ready: false, containerStatuses: [{ name: evil, ready: false, restartCount: 2 }] },
+]);
+assert('payload cannot open a tag', !dHtml.includes('<img'));
+assert('payload cannot break out of an attribute', !dHtml.includes(evil));
+assert('payload survives as visible text', dHtml.includes('&lt;img'));
+const stray = dHtml.replace(/<\/?(div|span)\b[^>]*>/g, '');
+assert('no markup survives besides the template\'s own div/span', !/</.test(stray));
+
+// Attribute-style handlers are banned; DOM PROPERTY assignments (el.onclick =,
+// podSel.onchange =) are plain JS and allowed. Match only HTML attribute syntax.
+assert('no inline event-handler attributes remain',
+  !/<[a-zA-Z][^>]*\son(click|keydown|keyup|change|input|focus|blur|mouse\w+)\s*=/.test(htmlW1));
+assert('actions route through one delegated dispatcher',
+  /const ACTIONS = \{/.test(htmlW1)
+  && /document\.addEventListener\('click', dispatchAction\)/.test(htmlW1));
+assert('busy (aria-disabled) controls are inert to the dispatcher',
+  /function dispatchAction\([\s\S]*?closest\('\[aria-disabled="true"\]'\)/.test(htmlW1));
+assert('switch activation survives without an inline handler',
+  /data-action="toggle-deployment" data-name="\$\{esc\(d\.name\)\}" data-run="\$\{!d\.running\}"/.test(htmlW1)
+  && /document\.addEventListener\('keydown'/.test(htmlW1));
+assert('row/job args live in data attributes, not JS string contexts',
+  /data-action="toggle-detail" data-name="\$\{esc\(d\.name\)\}"/.test(htmlW1)
+  && /data-action="show-job-logs" data-name="\$\{esc\(j\.name\)\}"/.test(htmlW1));
+// Raw names must never be interpolated into HTML. `${c.name}` may appear only
+// while COMPOSING the container-dot title string, which is esc()-ed before use
+// (`const t = esc(title)` below it).
+assert('no cluster name is interpolated unescaped into HTML',
+  !/\$\{d\.name\}|\$\{j\.name\}|\$\{n\.name\}|\$\{p\.name\}|\$\{roles\}/.test(codeW1)
+  && !/title="\$\{c\.name\}|>\$\{c\.name\}</.test(codeW1)
+  && /const t = esc\(title\)/.test(codeW1)
+  && !/title="\$\{title\}"/.test(codeW1));
+assert('API error bodies are escaped before innerHTML',
+  /\$\{esc\(err\.message\)\}/.test(htmlW1)
+  // every ${err.message} occurrence must be esc()-wrapped or inside a
+  // showToast(...) call, which renders through textContent, never innerHTML.
+  && codeW1.split('\n').filter(l => l.includes('${err.message}')).every(l => /showToast\(|esc\(err\.message\)/.test(l))
+  && !/innerHTML[^\n]*\$\{err\.message\}/.test(codeW1));
+assert('log selectors escape option value and label',
+  /<option value="\$\{esc\(pod\.name\)\}"/.test(htmlW1) && /<option value="\$\{esc\(c\)\}"/.test(htmlW1));
+assert('workload href is escaped in the attribute context (SEC-06 still applies)',
+  /href="\$\{esc\(safeWorkloadURL\(d\.workloadUrl\)\)\}"/.test(htmlW1)
+  && /function safeWorkloadURL\(/.test(htmlW1));
+assert('toast titles are escaped', /<div class="toast-title">\$\{esc\(titles\[variant\]\)\}<\/div>/.test(htmlW1));
+assert('delete-preview escapes the name inside <code>', /<code>\$\{esc\(name\)\}<\/code>/.test(htmlW1));
+assert('static buttons declare type=button or stay outside forms',
+  !/<button(?![^>]*type=)[^>]*class="btn-icon logs"/.test(htmlW1));
+
+// ─── WEB-01/C: real tablist (native roles, focus, find-in-page) ─────────────
+console.log('\n=== WEB-01/C tabs ===');
+const htmlW3 = require('fs').readFileSync(__dirname + '/index.html', 'utf8');
+
+assert('tablist is a labelled, focusgroup tablist',
+  /class="tabs"[^>]*role="tablist"[^>]*focusgroup="tablist nomemory"[^>]*aria-label=/.test(htmlW3));
+assert('tabs are buttons with type=button and role=tab',
+  (htmlW3.match(/<button type="button" class="tab" id="tab-[a-z]+" role="tab"/g) || []).length === 3);
+assert('initial selection is rendered in the HTML, not applied by script',
+  /id="tab-deployments" role="tab" aria-selected="true" focusgroupstart/.test(htmlW3));
+for (const [panel, tab] of [['panel-deployments', 'tab-deployments'],
+                            ['panel-jobs', 'tab-jobs'],
+                            ['panel-nodes', 'tab-nodes']]) {
+  const re = new RegExp(`id="${panel}" role="tabpanel" aria-labelledby="${tab}"`);
+  assert(`${panel} is a named tabpanel`, re.test(htmlW3));
+}
+assert('inactive panels are hidden in the initial markup',
+  /id="panel-jobs" role="tabpanel" aria-labelledby="tab-jobs" hidden/.test(htmlW3)
+  && /id="panel-nodes" role="tabpanel" aria-labelledby="tab-nodes" hidden/.test(htmlW3)
+  && !/id="panel-deployments" role="tabpanel" aria-labelledby="tab-deployments" hidden/.test(htmlW3));
+assert('hidden panels stay findable by find-in-page',
+  /\.hidden = active \? false : 'until-found'/.test(htmlW3));
+assert('find-in-page matches sync the selected tab',
+  /addEventListener\('beforematch', \(\) => switchTab\(key\)\)/.test(htmlW3));
+assert('selection follows focus', /addEventListener\('focusin'/.test(htmlW3));
+assert('arrow/Home/End fallback only where focusgroup is missing',
+  /if \(!Object\.hasOwn\(HTMLElement\.prototype, 'focusGroup'\)\)/.test(htmlW3));
+assert('fallback keeps hidden (Advanced) tabs out of the arrow order',
+  /offsetParent !== null/.test(htmlW3));
+assert('selected tab is styled from aria-selected, not a parallel class',
+  /\.tab\[aria-selected="true"\]/.test(htmlW3)
+  && !/\.tab\.active|\.tab-panel\.active/.test(htmlW3));
+assert('selection is not color-alone: underline drawn with a border (WCAG 1.4.1)',
+  /\.tab\[aria-selected="true"\]::after\{[^}]*border-block-end:/.test(htmlW3));
+assert('panels share one grid cell so hidden ones cost no space',
+  /\.tab-panels\{display:grid\}/.test(htmlW3)
+  && /\.tab-panel\{grid-area:1\/1;[^}]*contain-intrinsic-size:0px\}/.test(htmlW3));
+assert('no display:none on panels (that would defeat until-found)',
+  !/\.tab-panel\{display:none\}/.test(htmlW3));
 
 // --- Summary ---
 console.log(`\n${passed} passed, ${failed} failed`);
