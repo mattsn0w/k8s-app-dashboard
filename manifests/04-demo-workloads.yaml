@@ -50,156 +50,101 @@ spec:
   selector:
     app: echo-server
 ---
-# ── ttyd terminal ─────────────────────────────────────────────
-# ttyd is a single static C binary: PTY + WebSocket + self-contained xterm.js.
-# The -b flag sets the base-path so ttyd natively serves at /apps/terminal/
-# (page), /apps/terminal/ws (WebSocket), /apps/terminal/token (auth token).
-# No gateway URLRewrite is needed — the PathPrefix match routes directly.
-# For per-user instances, set -b to the user's subpath (e.g. /u/user1/terminal).
+# ── DevPod: VS Code Web + ttyd terminal in ONE container ─────────
+# One image (registry.co.slakin.net/local/devpod) runs two processes:
+#   * official Microsoft VS Code Web (`code serve-web`, the standalone CLI — NOT
+#     coder/code-server) on :8000, serving natively under VSCODE_BASE_PATH via
+#     --server-base-path. The web-server bundle is BAKED into the image and
+#     started with --commit-id, so it boots fully OFFLINE (air-gapped).
+#   * ttyd (static C binary, cloudtty 1.7.8) on :7681 with -b TTYD_BASE_PATH:
+#     page at BASE/, WS at BASE/ws, token at BASE/token. Native subpath support.
+# Both base paths are natively honored, so the gateway does NO URLRewrite for
+# either route. The entrypoint exits if either process dies, so a crash of
+# either service restarts the pod cleanly (that is why the probes watch ttyd's
+# fast /token endpoint: serve-web takes ~10s to warm up and a slow probe on it
+# would gate the terminal too).
+# See images/devpod/ for the Dockerfile + build script.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: ttyd-terminal
+  name: devpod
   namespace: apps
   labels:
-    app: ttyd-terminal
+    app: devpod
   annotations:
-    workload-url: "/apps/terminal"
-    workload-icon: terminal
-spec:
-  replicas: 1
-  selector:
-    matchLabels:
-      app: ttyd-terminal
-  template:
-    metadata:
-      labels:
-        app: ttyd-terminal
-    spec:
-      containers:
-      - name: terminal
-        image: registry.co.slakin.net/local/ttyd-web:latest
-        args:
-        - "-W"
-        - "-p"
-        - "7681"
-        - "-b"
-        - "/apps/terminal"
-        - "bash"
-        ports:
-        - containerPort: 7681
-          name: http
-        resources:
-          requests:
-            cpu: "10m"
-            memory: "32Mi"
-          limits:
-            cpu: "200m"
-            memory: "128Mi"
-        readinessProbe:
-          httpGet:
-            path: /apps/terminal/token
-            port: 7681
-          initialDelaySeconds: 2
-          periodSeconds: 10
-        livenessProbe:
-          httpGet:
-            path: /apps/terminal/token
-            port: 7681
-          initialDelaySeconds: 10
-          periodSeconds: 20
----
-apiVersion: v1
-kind: Service
-metadata:
-  name: ttyd-terminal
-  namespace: apps
-  labels:
-    app: ttyd-terminal
-spec:
-  type: ClusterIP
-  ports:
-  - port: 7681
-    targetPort: 7681
-    protocol: TCP
-    name: http
-  selector:
-    app: ttyd-terminal
----
-# ── VS Code Web ───────────────────────────────────────────────
-# A third demo workload to demonstrate the workload-url + workload-icon
-# feature. "VS Code Web" is the community web build of Visual Studio Code.
-# workload-icon: "vscode" refers to the Primer Octicon `vscode`.
-# workload-url: "apps/vscode/" is a relative subpath (subpath-aware SPA).
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: vscode-web
-  namespace: apps
-  labels:
-    app: vscode-web
-  annotations:
-    # Absolute path: the SPA opens this directly (not relative to /app/), so it
-    # resolves to /apps/vscode/ regardless of the SPA's own subpath.
+    # The dashboard card links to the IDE; the terminal lives on the same pod
+    # at /apps/terminal/ (same-origin, also gateway-authed).
     workload-url: "/apps/vscode/"
     workload-icon: vscode
 spec:
   replicas: 1
   selector:
     matchLabels:
-      app: vscode-web
+      app: devpod
   template:
     metadata:
       labels:
-        app: vscode-web
+        app: devpod
     spec:
+      # Image runs as the ubuntu user (uid/gid 1000, the ubuntu:24.04 default).
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
       containers:
-      - name: vscode
-        image: codercom/code-server:latest
-        # Auth is disabled (--auth none, empty PASSWORD) because the upstream
-        # Envoy Gateway enforces OIDC. The browser is already authenticated by
-        # the gateway before it reaches code-server, so code-server should not
-        # show its own login screen.
-        args: ["--auth", "none", "--bind-addr", "0.0.0.0:8080"]
+      - name: devpod
+        image: registry.co.slakin.net/local/devpod:latest
         env:
-        - name: PASSWORD
-          value: ""
+        # These match the HTTPRoute paths; change both together for a new
+        # subpath (e.g. per-user /u/<name>/... instances).
+        - name: VSCODE_BASE_PATH
+          value: "/apps/vscode"
+        - name: TTYD_BASE_PATH
+          value: "/apps/terminal"
         ports:
-        - containerPort: 8080
-          name: http
+        - containerPort: 8000
+          name: http-web
+          protocol: TCP
+        - containerPort: 7681
+          name: http-term
+          protocol: TCP
         resources:
           requests:
-            cpu: "50m"
-            memory: "256Mi"
-          limits:
-            cpu: "500m"
+            cpu: "100m"
             memory: "512Mi"
+          limits:
+            cpu: "2"
+            memory: "2Gi"
         readinessProbe:
           httpGet:
-            path: /
-            port: 8080
-          initialDelaySeconds: 10
+            path: /apps/terminal/token
+            port: 7681
+          initialDelaySeconds: 3
           periodSeconds: 10
         livenessProbe:
           httpGet:
-            path: /
-            port: 8080
-          initialDelaySeconds: 30
+            path: /apps/terminal/token
+            port: 7681
+          initialDelaySeconds: 15
           periodSeconds: 20
 ---
 apiVersion: v1
 kind: Service
 metadata:
-  name: vscode-web
+  name: devpod
   namespace: apps
   labels:
-    app: vscode-web
+    app: devpod
 spec:
   type: ClusterIP
   ports:
-  - port: 8080
-    targetPort: 8080
+  - port: 8000
+    targetPort: 8000
     protocol: TCP
-    name: http
+    name: http-web
+  - port: 7681
+    targetPort: 7681
+    protocol: TCP
+    name: http-term
   selector:
-    app: vscode-web
+    app: devpod

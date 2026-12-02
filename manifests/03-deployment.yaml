@@ -162,30 +162,22 @@ spec:
     - path:
         type: PathPrefix
         value: /apps/echo
-  # ttyd terminal: serves natively at /apps/terminal/ via its -b flag; no URLRewrite needed.
+  # ttyd terminal: served by the combined devpod pod (:7681), which natively
+  # serves at /apps/terminal/ via its -b flag; no URLRewrite needed.
   - backendRefs:
-    - name: ttyd-terminal
+    - name: devpod
       port: 7681
     matches:
     - path:
         type: PathPrefix
         value: /apps/terminal
-  # VS Code Web: served under the /apps/vscode subpath. Code-server serves at its
-  # own root and uses relative paths, so the gateway strips the /apps/vscode prefix
-  # (URLRewrite ReplaceFullPath -> /) before it reaches code-server. The browser URL
-  # stays /apps/vscode/... and the relative redirects resolve correctly.
+  # VS Code Web: served by the combined devpod pod (:8000). The official
+  # `code serve-web` is started with --server-base-path=/apps/vscode and serves
+  # the whole UI (assets + WS) natively under that prefix, so the gateway does
+  # NOT rewrite the URL (unlike the old coder/code-server route).
   - backendRefs:
-    - name: vscode-web
-      port: 8080
-    filters:
-    - type: URLRewrite
-      urlRewrite:
-        path:
-          # ReplacePrefixMatch: strip the matched /apps/vscode prefix, keep the
-          # rest of the path (e.g. /apps/vscode/stable-x/out/foo.js -> /stable-x/out/foo.js).
-          # ReplaceFullPath would clobber the sub-path, breaking code-server's assets.
-          type: ReplacePrefixMatch
-          replacePrefixMatch: /
+    - name: devpod
+      port: 8000
     matches:
     - path:
         type: PathPrefix
@@ -217,8 +209,5 @@ spec:
     name: echo-server
   - group: ""
     kind: Service
-    name: ttyd-terminal
-  - group: ""
-    kind: Service
-    name: vscode-web
+    name: devpod
 
